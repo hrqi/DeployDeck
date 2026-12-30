@@ -9,6 +9,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
+	"github.com/malavolta/DeployDeck/internal/analyzer"
 	"github.com/malavolta/DeployDeck/internal/git"
 	"github.com/malavolta/DeployDeck/internal/runs"
 	"github.com/malavolta/DeployDeck/internal/salesforce"
@@ -129,6 +130,7 @@ var holdLabels = map[string]string{
 	holdPointOf(StatePickVerification): "verificación de los picks",
 	holdPointOf(StateDeltaGeneration):  "generación del delta",
 	holdPointOf(StatePackageReview):    "revisión del package",
+	holdPointOf(StateCodeAnalyzer):     "code analyzer",
 	holdPointOf(StateQueueReview):      "cola de deploys",
 	holdPointOf(StateValidationStart):  "inicio de la validación",
 	holdPointOf(StateSucceeded):        "validación exitosa",
@@ -207,6 +209,8 @@ func (m Model) holdAt() (point string, rest bool) {
 		return held, true
 	case StateDeltaGeneration:
 		return held, m.deltaErr != nil
+	case StateCodeAnalyzer:
+		return held, !m.analyzerLoading
 	case StateQueueReview:
 		return held, !m.queueLoading
 	case StateValidationStart:
@@ -520,6 +524,7 @@ func (m Model) restoreRun(rec runs.Record) Model {
 	m.pickIndex, m.pickTotal = 0, 0
 	m.aborted, m.emptyConfirmed = false, false
 	m.deltaErr, m.queueErr, m.validateErr = nil, nil, nil
+	m.analyzerLoading, m.analyzerErr, m.analyzerResult = false, nil, analyzer.DiffResult{}
 	m.queue, m.queueLoading = nil, false
 	m.pushErr, m.prErr, m.prURL, m.prExisting = nil, nil, "", false
 	m.aiTitle, m.aiDescription, m.aiAccepted, m.aiPending, m.aiErr = "", "", false, false, nil
@@ -740,7 +745,7 @@ func (m Model) rebuildHold(rec runs.Record, report *reportDoneMsg) (tea.Model, t
 		return m, m.preparePRCmd()
 	}
 	// Held past the package review: its confirmation is on the way.
-	m.resume.toQueue = rec.HoldPoint == holdPointOf(StateQueueReview) || rec.HoldPoint == holdPointOf(StateValidationStart)
+	m.resume.toQueue = rec.HoldPoint == holdPointOf(StateCodeAnalyzer) || rec.HoldPoint == holdPointOf(StateQueueReview) || rec.HoldPoint == holdPointOf(StateValidationStart)
 	return m.advanceVerification()
 }
 
@@ -767,12 +772,14 @@ func (m Model) continueResume(msg tea.Msg, cmd tea.Cmd) (Model, tea.Cmd) {
 	// when the run went past it. Only a package that is empty now, with no
 	// override, stays here.
 	m, next := m.confirmPackageReview()
-	if m.state != StateQueueReview {
+	if m.state != StateQueueReview && m.state != StateCodeAnalyzer {
 		return m, cmd
 	}
 	// Until the queue answers: without permission to read it the flow would
 	// start the validation by itself (onQueueDone).
-	m.resume.toQueue = true
+	if m.state == StateQueueReview {
+		m.resume.toQueue = true
+	}
 	return m, tea.Batch(cmd, next)
 }
 

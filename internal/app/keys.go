@@ -7,6 +7,7 @@ import (
 	"github.com/charmbracelet/bubbles/key"
 	tea "github.com/charmbracelet/bubbletea"
 
+	"github.com/malavolta/DeployDeck/internal/analyzer"
 	"github.com/malavolta/DeployDeck/internal/config"
 	"github.com/malavolta/DeployDeck/internal/git"
 	"github.com/malavolta/DeployDeck/internal/github"
@@ -53,6 +54,8 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.keyDeltaGeneration(msg)
 	case StatePackageReview:
 		return m.keyPackageReview(msg)
+	case StateCodeAnalyzer:
+		return m.keyCodeAnalyzer(msg)
 	case StateQueueReview:
 		return m.keyQueueReview(msg)
 	case StateValidationStart:
@@ -908,8 +911,46 @@ func (m Model) confirmSandboxSelect() (tea.Model, tea.Cmd) {
 	return m, tea.Batch(m.validateCmd(), spin)
 }
 
+func (m Model) codeAnalyzerPluginMissing() bool {
+	if m.deps.SF == nil {
+		return false
+	}
+	for _, c := range m.checks {
+		if c.Name == prereq.NameCodeAnalyzerPlugin && c.Status == prereq.StatusBlocking {
+			return true
+		}
+	}
+	return false
+}
+
 func (m Model) keyPrereq(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	if m.pluginInstalling {
+		return m, nil
+	}
+	if m.pluginInstallConfirm {
+		switch {
+		case key.Matches(msg, keys.YesAny):
+			m.pluginInstallConfirm = false
+			m.pluginInstalling = true
+			m.pluginInstallErr = nil
+			m.notice = ""
+			m, spin := m.startSpinner()
+			return m, tea.Batch(m.installCodeAnalyzerCmd(), spin)
+		case key.Matches(msg, keys.NoAny):
+			m.pluginInstallConfirm = false
+			return m, nil
+		}
+		return m, nil
+	}
 	switch {
+	case key.Matches(msg, keys.Install):
+		if m.codeAnalyzerPluginMissing() {
+			m.pluginInstallConfirm = true
+			m.pluginInstallErr = nil
+			m.notice = ""
+			return m, nil
+		}
+		return m, nil
 	case key.Matches(msg, keys.Retry):
 		// Retry the prereq check.
 		return m, m.runPrereqCmd()
@@ -1270,19 +1311,54 @@ func (m Model) keyPackageReview(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// confirmPackageReview gates on the empty-package override, then enters the
-// HU-009 QueueReview stop and fires queueCmd (own-job identity + active
-// DeployRequest queue).
+// confirmPackageReview gates on the empty-package override, then enters
+// Code Analyzer (when enabled) or the HU-009 QueueReview stop.
 func (m Model) confirmPackageReview() (Model, tea.Cmd) {
 	if m.summary.Empty && !m.emptyConfirmed {
 		m.notice = "un package vacío bloquea la validación: pulsa o para forzar, o e para editar la selección"
 		return m, nil
 	}
 	m.notice = ""
+	if m.codeAnalyzerEnabled() {
+		m.analyzerErr = nil
+		m.analyzerResult = analyzer.DiffResult{}
+		m.analyzerLoading = true
+		m.state = StateCodeAnalyzer
+		m, spin := m.startSpinner()
+		return m, tea.Batch(m.codeAnalyzerCmd(), spin)
+	}
 	m.queueErr = nil
 	m.queueLoading = true
 	m.state = StateQueueReview
 	return m, m.queueCmd()
+}
+
+// keyCodeAnalyzer handles the differential Code Analyzer screen. Advancing is
+// strictly blocked until violations are resolved (or failOnIncrease is false).
+func (m Model) keyCodeAnalyzer(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	if m.analyzerLoading {
+		return m, nil
+	}
+	switch {
+	case key.Matches(msg, keys.Enter):
+		if m.analyzerErr == nil && m.analyzerResult.Passed {
+			return m.advanceCodeAnalyzer()
+		}
+		return m, nil
+	case key.Matches(msg, keys.Retry):
+		m.notice = ""
+		m.analyzerErr = nil
+		m.analyzerLoading = true
+		m, spin := m.startSpinner()
+		return m, tea.Batch(m.codeAnalyzerCmd(), spin)
+	case key.Matches(msg, keys.Esc):
+		m.notice = ""
+		m.state = StatePackageReview
+		return m, nil
+	case key.Matches(msg, keys.Quit):
+		return m, m.quitCmd()
+	}
+	return m, nil
 }
 
 // keyQueueReview handles the HU-009 QueueReview screen (mockup

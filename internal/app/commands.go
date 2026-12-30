@@ -10,6 +10,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
+	"github.com/malavolta/DeployDeck/internal/analyzer"
 	"github.com/malavolta/DeployDeck/internal/config"
 	"github.com/malavolta/DeployDeck/internal/delta"
 	"github.com/malavolta/DeployDeck/internal/gate"
@@ -1298,6 +1299,55 @@ func (m Model) quitCmd() tea.Cmd {
 			}
 		}
 		return tea.Quit()
+	}
+}
+
+func (m Model) codeAnalyzerEnabled() bool {
+	return m.deps.Config.CodeAnalyzer.IsEnabled() && m.deps.Analyzer != nil
+}
+
+// codeAnalyzerDoneMsg carries the result of a differential Code Analyzer run.
+type codeAnalyzerDoneMsg struct {
+	result analyzer.DiffResult
+	err    error
+}
+
+// pluginInstallDoneMsg carries the result of `sf plugins install code-analyzer`.
+type pluginInstallDoneMsg struct {
+	err error
+}
+
+func (m Model) codeAnalyzerCmd() tea.Cmd {
+	svc := m.deps.Analyzer
+	g := m.deps.Git
+	ca := m.deps.Config.CodeAnalyzer
+	req := analyzer.DiffRequest{
+		GitRoot:        m.deps.GitRoot,
+		ProjectDir:     m.deps.ProjectDir,
+		TargetBranch:   m.plan.TargetBranch,
+		ConfigFile:     ca.EffectiveConfigFile(),
+		RuleSelector:   ca.RuleSelector,
+		MaxSeverity:    ca.MaxSeverity,
+		FailOnIncrease: ca.ShouldFailOnIncrease(),
+	}
+	parent := m.ctx()
+	return func() tea.Msg {
+		if svc == nil {
+			return codeAnalyzerDoneMsg{err: errors.New("servicio de Code Analyzer no configurado")}
+		}
+		res, err := svc.RunDiff(parent, g, req)
+		return codeAnalyzerDoneMsg{result: res, err: err}
+	}
+}
+
+func (m Model) installCodeAnalyzerCmd() tea.Cmd {
+	sf := m.deps.SF
+	parent := m.ctx()
+	return func() tea.Msg {
+		if sf == nil {
+			return pluginInstallDoneMsg{err: errors.New("cliente Salesforce no configurado")}
+		}
+		return pluginInstallDoneMsg{err: sf.InstallPlugin(parent, "code-analyzer")}
 	}
 }
 

@@ -168,6 +168,20 @@ func renderOutcome(w io.Writer, out app.Outcome) {
 	if out.Validation != nil {
 		renderValidation(w, *out.Validation)
 	}
+	if ca := out.CodeAnalyzer; ca != nil && len(ca.Increased) > 0 {
+		items := make([]string, 0, len(ca.Increased))
+		for _, d := range ca.Increased {
+			items = append(items, fmt.Sprintf("%s · %s (%s): %d → %d (+%d)", d.File, d.Rule, d.Engine, d.Before, d.After, d.Delta))
+		}
+		list("Code Analyzer", bulleted(items))
+	}
+	if ca := out.CodeAnalyzer; ca != nil && len(ca.Violations) > 0 {
+		items := make([]string, 0, len(ca.Violations))
+		for _, v := range ca.Violations {
+			items = append(items, fmt.Sprintf("%s:%d · [sev %d] %s · %s", v.File, v.Line, v.Severity, v.Rule, v.Message))
+		}
+		list("Violations", bulleted(items))
+	}
 	line("Run", out.RunID)
 	line("Job", out.JobID)
 	line("PR", out.PRURL)

@@ -91,6 +91,8 @@ func (m Model) viewBody() string {
 		return m.viewDeltaGeneration()
 	case StatePackageReview:
 		return m.viewPackageReview()
+	case StateCodeAnalyzer:
+		return m.viewCodeAnalyzer()
 	case StateQueueReview:
 		return m.viewQueueReview()
 	case StateValidationStart:
@@ -200,6 +202,13 @@ func (m Model) viewPrereq() string {
 		if c.FixCommand != "" {
 			b.WriteString("      fix: " + c.FixCommand + "\n")
 		}
+	}
+	if m.pluginInstalling {
+		b.WriteString("\n  " + spinnerView(m.spinnerFrame) + " Instalando plugin code-analyzer de sf…\n")
+	} else if m.pluginInstallConfirm {
+		b.WriteString("\n  ¿Instalar el plugin code-analyzer de sf (sf plugins install code-analyzer)?\n")
+	} else if m.pluginInstallErr != nil {
+		b.WriteString(fmt.Sprintf("\n  %s Error instalando code-analyzer: %v\n", mark("XX"), m.pluginInstallErr))
 	}
 	if m.notice != "" {
 		b.WriteString("\n  " + m.notice + "\n")
@@ -629,6 +638,43 @@ func (m Model) viewPackageReview() string {
 // elapsed time, and component/test progress, highlighting the current run's
 // own job (when present) with its approximate 1-based position in the
 // CreatedDate-ordered list.
+func (m Model) viewCodeAnalyzer() string {
+	var b strings.Builder
+	b.WriteString(m.screenHeader("Code Analyzer"))
+	b.WriteString("\n")
+	switch {
+	case m.analyzerLoading:
+		b.WriteString("  " + spinnerView(m.spinnerFrame) + " Ejecutando Salesforce Code Analyzer (destino vs. origen)…\n")
+	case m.analyzerErr != nil:
+		b.WriteString(fmt.Sprintf("  %s Error al ejecutar Code Analyzer: %v\n", mark("XX"), m.analyzerErr))
+		b.WriteString("\n  Pulsa r para reintentar o Esc para volver.\n")
+	case m.analyzerResult.Passed:
+		b.WriteString(fmt.Sprintf("  %s Code Analyzer sin nuevas violaciones (%d archivo(s) analizados)\n", mark("OK"), m.analyzerResult.AffectedFiles))
+		if len(m.analyzerResult.Increased) > 0 {
+			b.WriteString(fmt.Sprintf("  %s failOnIncrease=false: %d regla(s) con aumento informativo\n", mark("!!"), len(m.analyzerResult.Increased)))
+		}
+	default:
+		b.WriteString(fmt.Sprintf("  %s Se detectaron nuevas violaciones (bloqueado hasta corregir)\n", mark("XX")))
+		b.WriteString(fmt.Sprintf("  Archivos analizados: %d (en destino: %d)\n", m.analyzerResult.AffectedFiles, m.analyzerResult.TargetScannedFiles))
+		b.WriteString("\n  Resumen por archivo y regla (antes → ahora):\n")
+		for _, d := range m.analyzerResult.Increased {
+			b.WriteString(fmt.Sprintf("    %s · %s (%s): %d → %d (+%d)\n", d.File, d.Rule, d.Engine, d.Before, d.After, d.Delta))
+		}
+		if len(m.analyzerResult.NewViolations) > 0 {
+			b.WriteString("\n  Detalle de violaciones:\n")
+			for _, v := range m.analyzerResult.NewViolations {
+				b.WriteString(fmt.Sprintf("    %s:%d · [sev %d] %s · %s\n", v.File, v.Line, v.Severity, v.Rule, v.Message))
+			}
+		}
+		b.WriteString("\n  Corrige las violaciones en la rama de promoción y pulsa r para volver a analizar.\n")
+	}
+	if m.notice != "" {
+		b.WriteString("\n  " + m.notice + "\n")
+	}
+	b.WriteString(m.footerLine())
+	return b.String()
+}
+
 func (m Model) viewQueueReview() string {
 	var b strings.Builder
 	b.WriteString(m.screenHeader("Cola De Deploys: " + m.plan.SandboxAlias))

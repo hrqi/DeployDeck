@@ -89,6 +89,27 @@ func progressSteps(m Model) []progressStep {
 			steps[i].status = stepPending
 		}
 	}
+	if m.codeAnalyzerEnabled() {
+		caStatus := stepPending
+		switch {
+		case m.state == StateCodeAnalyzer:
+			switch {
+			case m.analyzerLoading:
+				caStatus = stepRunning
+			case m.analyzerErr != nil || !m.analyzerResult.Passed:
+				caStatus = stepFailed
+			default:
+				caStatus = stepHeld
+			}
+		case flowRank(m) > 8 || m.state == StateFailed || m.state == StateCanceled:
+			caStatus = stepDone
+		}
+		withCA := make([]progressStep, 0, len(steps)+1)
+		withCA = append(withCA, steps[:stepQueue]...)
+		withCA = append(withCA, progressStep{label: "code analyzer", status: caStatus})
+		withCA = append(withCA, steps[stepQueue:]...)
+		return withCA
+	}
 	return steps
 }
 
@@ -126,6 +147,8 @@ func progressCurrent(m Model) (step int, status stepStatus, ok bool) {
 		return stepDelta, failedOn(m.deltaErr, stepRunning), true
 	case StatePackageReview:
 		return stepPackage, waiting(stepRunning), true
+	case StateCodeAnalyzer:
+		return stepQueue, stepPending, true
 	case StateQueueReview:
 		return stepQueue, failedOn(m.queueErr, waiting(stepRunning)), true
 	case StateValidationStart:

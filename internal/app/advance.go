@@ -38,6 +38,19 @@ func (m Model) advanceVerification() (Model, tea.Cmd) {
 	return m, tea.Batch(m.deltaCmd(), spin)
 }
 
+// advanceCodeAnalyzer leaves the passing Code Analyzer screen and queries
+// the deploy queue.
+func (m Model) advanceCodeAnalyzer() (Model, tea.Cmd) {
+	if m.analyzerErr != nil || !m.analyzerResult.Passed {
+		return m, nil
+	}
+	m.notice = ""
+	m.queueErr = nil
+	m.queueLoading = true
+	m.state = StateQueueReview
+	return m, m.queueCmd()
+}
+
 // advanceQueue leaves the queue review and starts the validation.
 func (m Model) advanceQueue() (Model, tea.Cmd) {
 	m.notice = ""

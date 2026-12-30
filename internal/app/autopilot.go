@@ -16,10 +16,12 @@ import (
 const (
 	holdUncleanPick     = "el cherry-pick no terminó limpiamente"
 	holdPartial         = "la promoción es parcial: revisa los ficheros marcados"
-	holdEmptyPackage    = "el package está vacío"
-	holdSensitive       = "el package incluye tipos sensibles"
-	holdDestructive     = "el package incluye cambios destructivos"
-	holdQueueFailed     = "no se pudo consultar la cola de deploys"
+	holdEmptyPackage           = "el package está vacío"
+	holdSensitive              = "el package incluye tipos sensibles"
+	holdDestructive            = "el package incluye cambios destructivos"
+	holdCodeAnalyzerViolations = "Code Analyzer detectó nuevas violaciones"
+	holdCodeAnalyzerFailed     = "Code Analyzer falló"
+	holdQueueFailed            = "no se pudo consultar la cola de deploys"
 	holdNotSucceeded    = "la validación no terminó en Succeeded"
 	holdNotValidated    = "esta corrida no tiene una validación exitosa"
 	holdPushFailed      = "el push falló"
@@ -91,6 +93,20 @@ var checkpoints = []checkpoint{
 			return ""
 		},
 		advance: Model.confirmPackageReview,
+	},
+	{
+		name: config.CheckpointCodeAnalyzer,
+		at:   func(m Model) bool { return m.state == StateCodeAnalyzer && !m.analyzerLoading },
+		hold: func(m Model) string {
+			switch {
+			case m.analyzerErr != nil:
+				return holdCodeAnalyzerFailed
+			case !m.analyzerResult.Passed:
+				return holdCodeAnalyzerViolations
+			}
+			return ""
+		},
+		advance: Model.advanceCodeAnalyzer,
 	},
 	{
 		name: config.CheckpointQueue,
@@ -208,16 +224,18 @@ func flowRank(m Model) int {
 		return 6
 	case StatePackageReview:
 		return 7
-	case StateQueueReview:
+	case StateCodeAnalyzer:
 		return 8
-	case StateValidationStart:
+	case StateQueueReview:
 		return 9
-	case StateValidationPolling:
+	case StateValidationStart:
 		return 10
-	case StateSucceeded:
+	case StateValidationPolling:
 		return 11
+	case StateSucceeded:
+		return 12
 	case StatePushPreparation:
-		return 12 + int(m.pushPhase)
+		return 13 + int(m.pushPhase)
 	}
 	return 0
 }
