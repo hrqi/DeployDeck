@@ -1087,6 +1087,7 @@ func (m Model) onDeltaDone(msg deltaDoneMsg) (tea.Model, tea.Cmd) {
 		})
 	}
 
+	m.packageScroll = 0
 	m.state = StatePackageReview
 	return m, nil
 }
@@ -1095,6 +1096,7 @@ func (m Model) onCodeAnalyzerDone(msg codeAnalyzerDoneMsg) (tea.Model, tea.Cmd) 
 	if m.state != StateCodeAnalyzer {
 		return m, nil
 	}
+	m.analyzerScroll = 0
 	m.analyzerLoading = false
 	m.analyzerErr = msg.err
 	m.analyzerResult = msg.result
@@ -1106,6 +1108,7 @@ func (m Model) onProfileGuardDone(msg profileGuardDoneMsg) (tea.Model, tea.Cmd) 
 	if m.state != StateProfileGuard {
 		return m, nil
 	}
+	m.profileGuardScroll = 0
 	m.profileGuardLoading = false
 	m.profileGuardErr = msg.err
 	m.profileGuardResult = msg.result

@@ -1281,7 +1281,31 @@ func (m Model) keyDeltaGeneration(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 // elsewhere are left untouched. HU-018's standalone delta (design ADR-3)
 // forks `enter`/`e` into terminal no-ops: standaloneMode=="" — the unchanged
 // full flow — is UNTOUCHED by either branch below.
+func stepScroll(offset, total, rows, delta int) int {
+	cur, _ := scrollWindow(offset, total, rows)
+	next, _ := scrollWindow(cur+delta, total, rows)
+	return next
+}
+
+func scrollDelta(msg tea.KeyMsg, rows int) (int, bool) {
+	switch {
+	case key.Matches(msg, keys.Up):
+		return -1, true
+	case key.Matches(msg, keys.Down):
+		return 1, true
+	case msg.String() == "pgup":
+		return -max(1, rows-1), true
+	case msg.String() == "pgdown":
+		return max(1, rows-1), true
+	}
+	return 0, false
+}
+
 func (m Model) keyPackageReview(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	if delta, ok := scrollDelta(msg, m.packageReviewRows()); ok {
+		m.packageScroll = stepScroll(m.packageScroll, len(m.packageReviewLines()), m.packageReviewRows(), delta)
+		return m, nil
+	}
 	switch {
 	case key.Matches(msg, keys.Enter):
 		if m.standaloneMode == "delta" {
@@ -1323,6 +1347,7 @@ func (m Model) confirmPackageReview() (Model, tea.Cmd) {
 	}
 	m.notice = ""
 	if m.codeAnalyzerEnabled() {
+		m.analyzerScroll = 0
 		m.analyzerErr = nil
 		m.analyzerResult = analyzer.DiffResult{}
 		m.analyzerLoading = true
@@ -1341,6 +1366,10 @@ func (m Model) confirmPackageReview() (Model, tea.Cmd) {
 // q to quit.
 func (m Model) keyProfileGuard(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if m.profileGuardLoading {
+		return m, nil
+	}
+	if delta, ok := scrollDelta(msg, m.profileGuardRows()); ok {
+		m.profileGuardScroll = stepScroll(m.profileGuardScroll, len(m.profileGuardLines()), m.profileGuardRows(), delta)
 		return m, nil
 	}
 	switch {
@@ -1368,6 +1397,10 @@ func (m Model) keyCodeAnalyzer(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if m.analyzerLoading {
 		return m, nil
 	}
+	if delta, ok := scrollDelta(msg, m.codeAnalyzerRows()); ok {
+		m.analyzerScroll = stepScroll(m.analyzerScroll, len(m.codeAnalyzerLines()), m.codeAnalyzerRows(), delta)
+		return m, nil
+	}
 	switch {
 	case key.Matches(msg, keys.Enter):
 		if m.analyzerErr == nil && m.analyzerResult.Passed {
@@ -1376,6 +1409,7 @@ func (m Model) keyCodeAnalyzer(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case key.Matches(msg, keys.Retry):
 		m.notice = ""
+		m.analyzerScroll = 0
 		m.analyzerErr = nil
 		m.analyzerLoading = true
 		m, spin := m.startSpinner()

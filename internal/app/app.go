@@ -511,6 +511,11 @@ type Model struct {
 	reportGen  int
 	// detailScroll is StateRunDetail's top-line offset (clamped on use).
 	detailScroll int
+	// packageScroll, analyzerScroll, and profileGuardScroll are the top-line
+	// offsets for the scrollable review screens (clamped on use).
+	packageScroll      int
+	analyzerScroll     int
+	profileGuardScroll int
 	// runsLoadErr is a failed fresh run-list load fired by the "Historial de
 	// runs" menu entry (onRunHistoryLoaded). A DEDICATED field rendered only
 	// by viewRunHistory — never the shared m.notice — so a stale load error

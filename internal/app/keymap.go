@@ -213,13 +213,14 @@ func (m Model) screenBindings() []key.Binding {
 		return []key.Binding{hint(keys.Retry, "r", "reintentar", failed), hint(keys.Edit, "e", "editar selección", failed), bQuit()}
 	case StatePackageReview:
 		delta := m.standaloneMode == "delta"
-		return []key.Binding{hint(keys.Override, "o", "override", !delta && m.summary.Empty),
+		return []key.Binding{hint(keys.Nav, "↑/↓", "desplazar", m.packageReviewScrollable()),
+			hint(keys.Override, "o", "override", !delta && m.summary.Empty),
 			hint(keys.Enter, "Enter", "validar", !delta), hint(keys.EditAny, "e", "editar selección", !delta), bQuit()}
 	case StateCodeAnalyzer:
 		if m.analyzerLoading {
 			return []key.Binding{on(keys.Interrupt, "ctrl+c", "interrumpe")}
 		}
-		bs := []key.Binding{on(keys.Retry, "r", "reintentar")}
+		bs := []key.Binding{hint(keys.Nav, "↑/↓", "desplazar", m.codeAnalyzerScrollable()), on(keys.Retry, "r", "reintentar")}
 		if m.analyzerErr == nil && m.analyzerResult.Passed {
 			bs = append([]key.Binding{bEnter("continuar")}, bs...)
 		}
@@ -232,7 +233,7 @@ func (m Model) screenBindings() []key.Binding {
 		if m.profileGuardErr != nil || m.profileGuardResult.HasChanges() {
 			contLabel = "continuar de todas formas"
 		}
-		return []key.Binding{bEnter(contLabel), on(keys.Retry, "r", "reintentar"), bEsc("volver"), bQuit()}
+		return []key.Binding{hint(keys.Nav, "↑/↓", "desplazar", m.profileGuardScrollable()), bEnter(contLabel), on(keys.Retry, "r", "reintentar"), bEsc("volver"), bQuit()}
 	case StateQueueReview:
 		retry := "refrescar"
 		if m.queueErr != nil {

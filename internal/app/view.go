@@ -590,46 +590,70 @@ func (m Model) viewDeltaGeneration() string {
 	return b.String()
 }
 
-func (m Model) viewPackageReview() string {
-	var b strings.Builder
-	b.WriteString(m.screenHeader("Resumen De Package"))
-	b.WriteString("\n  Cambios aditivos (package.xml):\n")
+func (m Model) packageReviewLines() []string {
+	lines := []string{"", "  Cambios aditivos (package.xml):"}
 	if len(m.summary.Types) == 0 {
-		b.WriteString("  (sin tipos)\n")
+		lines = append(lines, "  (sin tipos)")
 	}
 	for _, t := range m.summary.Types {
-		b.WriteString(fmt.Sprintf("  - %-16s %d\n", t.Name, t.Count))
+		lines = append(lines, fmt.Sprintf("  - %-16s %d", t.Name, t.Count))
 	}
 
 	if m.summary.HasDestructive {
-		b.WriteString("\n  " + mark("!!") + " Cambios destructivos (destructiveChanges.xml):\n")
+		lines = append(lines, "", "  "+mark("!!")+" Cambios destructivos (destructiveChanges.xml):")
 		for _, t := range m.summary.DestructiveTypes {
-			b.WriteString(fmt.Sprintf("  - %-16s %d\n", t.Name, t.Count))
+			lines = append(lines, fmt.Sprintf("  - %-16s %d", t.Name, t.Count))
 		}
 	}
 
 	if len(m.summary.SensitiveTypes) > 0 {
-		b.WriteString("\n  " + mark("!!") + " Metadata sensible: " + strings.Join(m.summary.SensitiveTypes, ", ") + "\n")
+		lines = append(lines, "", "  "+mark("!!")+" Metadata sensible: "+strings.Join(m.summary.SensitiveTypes, ", "))
 	}
 
 	if len(m.summary.OutsideSourceDirs) > 0 {
-		b.WriteString("\n  Ficheros fuera de sourceDirs configurados:\n")
+		lines = append(lines, "", "  Ficheros fuera de sourceDirs configurados:")
 		for _, f := range m.summary.OutsideSourceDirs {
-			b.WriteString("  - " + f + "\n")
+			lines = append(lines, "  - "+f)
 		}
 	}
 
 	if m.summary.Empty {
 		if m.emptyConfirmed {
-			b.WriteString("\n  " + mark("!!") + " Package vacío: override confirmado.\n")
+			lines = append(lines, "", "  "+mark("!!")+" Package vacío: override confirmado.")
 		} else {
-			b.WriteString("\n  " + mark("!!") + " Package vacío. Validación bloqueada hasta confirmar override.\n")
+			lines = append(lines, "", "  "+mark("!!")+" Package vacío. Validación bloqueada hasta confirmar override.")
 		}
 	}
 
 	if m.notice != "" {
-		b.WriteString("\n  " + m.notice + "\n")
+		lines = append(lines, "", "  "+m.notice)
 	}
+	return lines
+}
+
+func (m Model) packageReviewChrome() string {
+	return m.updateBanner() + m.screenHeader("Resumen De Package") + "\n"
+}
+
+func (m Model) packageReviewRows() int {
+	return listRows(m.height, m.packageReviewChrome())
+}
+
+func (m Model) packageReviewScrollable() bool {
+	rows := m.packageReviewRows()
+	return rows > 0 && len(m.packageReviewLines()) > rows
+}
+
+func (m Model) viewPackageReview() string {
+	var b strings.Builder
+	b.WriteString(m.screenHeader("Resumen De Package"))
+	content := m.packageReviewLines()
+	start, end := scrollWindow(m.packageScroll, len(content), m.packageReviewRows())
+	b.WriteString(overflow(start, true))
+	for _, l := range content[start:end] {
+		b.WriteString(truncate(l, m.width) + "\n")
+	}
+	b.WriteString(overflow(len(content)-end, false))
 	// HU-018 standalone delta: enter/e are neutralized, so bindings() drops them.
 	b.WriteString(m.footerLine())
 	return b.String()
@@ -640,66 +664,114 @@ func (m Model) viewPackageReview() string {
 // elapsed time, and component/test progress, highlighting the current run's
 // own job (when present) with its approximate 1-based position in the
 // CreatedDate-ordered list.
+func (m Model) codeAnalyzerLines() []string {
+	lines := []string{""}
+	switch {
+	case m.analyzerLoading:
+		lines = append(lines, "  "+spinnerView(m.spinnerFrame)+" Ejecutando Salesforce Code Analyzer (destino vs. origen)…")
+	case m.analyzerErr != nil:
+		lines = append(lines, fmt.Sprintf("  %s Error al ejecutar Code Analyzer: %v", mark("XX"), m.analyzerErr))
+		lines = append(lines, "", "  Pulsa r para reintentar o Esc para volver.")
+	case m.analyzerResult.Passed:
+		lines = append(lines, fmt.Sprintf("  %s Code Analyzer sin nuevas violaciones (%d archivo(s) analizados)", mark("OK"), m.analyzerResult.AffectedFiles))
+		if len(m.analyzerResult.Increased) > 0 {
+			lines = append(lines, fmt.Sprintf("  %s failOnIncrease=false: %d regla(s) con aumento informativo", mark("!!"), len(m.analyzerResult.Increased)))
+		}
+	default:
+		lines = append(lines, fmt.Sprintf("  %s Se detectaron nuevas violaciones (bloqueado hasta corregir)", mark("XX")))
+		lines = append(lines, fmt.Sprintf("  Archivos analizados: %d (en destino: %d)", m.analyzerResult.AffectedFiles, m.analyzerResult.TargetScannedFiles))
+		lines = append(lines, "", "  Resumen por archivo y regla (antes → ahora):")
+		for _, d := range m.analyzerResult.Increased {
+			lines = append(lines, fmt.Sprintf("    %s · %s (%s): %d → %d (+%d)", d.File, d.Rule, d.Engine, d.Before, d.After, d.Delta))
+		}
+		if len(m.analyzerResult.NewViolations) > 0 {
+			lines = append(lines, "", "  Detalle de violaciones:")
+			for _, v := range m.analyzerResult.NewViolations {
+				lines = append(lines, fmt.Sprintf("    %s:%d · [sev %d] %s · %s", v.File, v.Line, v.Severity, v.Rule, v.Message))
+			}
+		}
+		lines = append(lines, "", "  Corrige las violaciones en la rama de promoción y pulsa r para volver a analizar.")
+	}
+	if m.notice != "" {
+		lines = append(lines, "", "  "+m.notice)
+	}
+	return lines
+}
+
+func (m Model) codeAnalyzerChrome() string {
+	return m.updateBanner() + m.screenHeader("Code Analyzer") + "\n"
+}
+
+func (m Model) codeAnalyzerRows() int {
+	return listRows(m.height, m.codeAnalyzerChrome())
+}
+
+func (m Model) codeAnalyzerScrollable() bool {
+	rows := m.codeAnalyzerRows()
+	return rows > 0 && len(m.codeAnalyzerLines()) > rows
+}
+
 func (m Model) viewCodeAnalyzer() string {
 	var b strings.Builder
 	b.WriteString(m.screenHeader("Code Analyzer"))
-	b.WriteString("\n")
-	switch {
-	case m.analyzerLoading:
-		b.WriteString("  " + spinnerView(m.spinnerFrame) + " Ejecutando Salesforce Code Analyzer (destino vs. origen)…\n")
-	case m.analyzerErr != nil:
-		b.WriteString(fmt.Sprintf("  %s Error al ejecutar Code Analyzer: %v\n", mark("XX"), m.analyzerErr))
-		b.WriteString("\n  Pulsa r para reintentar o Esc para volver.\n")
-	case m.analyzerResult.Passed:
-		b.WriteString(fmt.Sprintf("  %s Code Analyzer sin nuevas violaciones (%d archivo(s) analizados)\n", mark("OK"), m.analyzerResult.AffectedFiles))
-		if len(m.analyzerResult.Increased) > 0 {
-			b.WriteString(fmt.Sprintf("  %s failOnIncrease=false: %d regla(s) con aumento informativo\n", mark("!!"), len(m.analyzerResult.Increased)))
-		}
-	default:
-		b.WriteString(fmt.Sprintf("  %s Se detectaron nuevas violaciones (bloqueado hasta corregir)\n", mark("XX")))
-		b.WriteString(fmt.Sprintf("  Archivos analizados: %d (en destino: %d)\n", m.analyzerResult.AffectedFiles, m.analyzerResult.TargetScannedFiles))
-		b.WriteString("\n  Resumen por archivo y regla (antes → ahora):\n")
-		for _, d := range m.analyzerResult.Increased {
-			b.WriteString(fmt.Sprintf("    %s · %s (%s): %d → %d (+%d)\n", d.File, d.Rule, d.Engine, d.Before, d.After, d.Delta))
-		}
-		if len(m.analyzerResult.NewViolations) > 0 {
-			b.WriteString("\n  Detalle de violaciones:\n")
-			for _, v := range m.analyzerResult.NewViolations {
-				b.WriteString(fmt.Sprintf("    %s:%d · [sev %d] %s · %s\n", v.File, v.Line, v.Severity, v.Rule, v.Message))
-			}
-		}
-		b.WriteString("\n  Corrige las violaciones en la rama de promoción y pulsa r para volver a analizar.\n")
+	content := m.codeAnalyzerLines()
+	start, end := scrollWindow(m.analyzerScroll, len(content), m.codeAnalyzerRows())
+	b.WriteString(overflow(start, true))
+	for _, l := range content[start:end] {
+		b.WriteString(truncate(l, m.width) + "\n")
 	}
-	if m.notice != "" {
-		b.WriteString("\n  " + m.notice + "\n")
-	}
+	b.WriteString(overflow(len(content)-end, false))
 	b.WriteString(m.footerLine())
 	return b.String()
+}
+
+func (m Model) profileGuardLines() []string {
+	lines := []string{""}
+	switch {
+	case m.profileGuardLoading:
+		lines = append(lines, "  "+spinnerView(m.spinnerFrame)+" Verificando permisos en perfiles (*.profile-meta.xml)…")
+	case m.profileGuardErr != nil:
+		lines = append(lines, fmt.Sprintf("  %s No se pudieron analizar los perfiles: %v", mark("!!"), m.profileGuardErr))
+		lines = append(lines, "", "  Pulsa Enter para continuar de todas formas, r para reintentar o Esc para volver.")
+	case !m.profileGuardResult.HasChanges():
+		lines = append(lines, fmt.Sprintf("  %s Sin cambios de permisos en perfiles (%d perfil(es) revisados)", mark("OK"), m.profileGuardResult.ProfilesScanned))
+	default:
+		lines = append(lines, fmt.Sprintf("  %s Advertencia: se detectaron cambios de permisos en perfiles (%d perfil(es) revisados)", mark("!!"), m.profileGuardResult.ProfilesScanned))
+		lines = append(lines, "", "  Cambios detectados:")
+		for _, ch := range m.profileGuardResult.Changes {
+			lines = append(lines, fmt.Sprintf("    %s · %s · %s: %s (%s)", ch.File, ch.Category, ch.Name, ch.Kind, ch.Detail))
+		}
+		lines = append(lines, "", "  Pulsa Enter para continuar de todas formas, r para re-analizar o Esc para volver.")
+	}
+	if m.notice != "" {
+		lines = append(lines, "", "  "+m.notice)
+	}
+	return lines
+}
+
+func (m Model) profileGuardChrome() string {
+	return m.updateBanner() + m.screenHeader("Permisos en Perfiles") + "\n"
+}
+
+func (m Model) profileGuardRows() int {
+	return listRows(m.height, m.profileGuardChrome())
+}
+
+func (m Model) profileGuardScrollable() bool {
+	rows := m.profileGuardRows()
+	return rows > 0 && len(m.profileGuardLines()) > rows
 }
 
 func (m Model) viewProfileGuard() string {
 	var b strings.Builder
 	b.WriteString(m.screenHeader("Permisos en Perfiles"))
-	b.WriteString("\n")
-	switch {
-	case m.profileGuardLoading:
-		b.WriteString("  " + spinnerView(m.spinnerFrame) + " Verificando permisos en perfiles (*.profile-meta.xml)…\n")
-	case m.profileGuardErr != nil:
-		b.WriteString(fmt.Sprintf("  %s No se pudieron analizar los perfiles: %v\n", mark("!!"), m.profileGuardErr))
-		b.WriteString("\n  Pulsa Enter para continuar de todas formas, r para reintentar o Esc para volver.\n")
-	case !m.profileGuardResult.HasChanges():
-		b.WriteString(fmt.Sprintf("  %s Sin cambios de permisos en perfiles (%d perfil(es) revisados)\n", mark("OK"), m.profileGuardResult.ProfilesScanned))
-	default:
-		b.WriteString(fmt.Sprintf("  %s Advertencia: se detectaron cambios de permisos en perfiles (%d perfil(es) revisados)\n", mark("!!"), m.profileGuardResult.ProfilesScanned))
-		b.WriteString("\n  Cambios detectados:\n")
-		for _, ch := range m.profileGuardResult.Changes {
-			b.WriteString(fmt.Sprintf("    %s · %s · %s: %s (%s)\n", ch.File, ch.Category, ch.Name, ch.Kind, ch.Detail))
-		}
-		b.WriteString("\n  Pulsa Enter para continuar de todas formas, r para re-analizar o Esc para volver.\n")
+	content := m.profileGuardLines()
+	start, end := scrollWindow(m.profileGuardScroll, len(content), m.profileGuardRows())
+	b.WriteString(overflow(start, true))
+	for _, l := range content[start:end] {
+		b.WriteString(truncate(l, m.width) + "\n")
 	}
-	if m.notice != "" {
-		b.WriteString("\n  " + m.notice + "\n")
-	}
+	b.WriteString(overflow(len(content)-end, false))
 	b.WriteString(m.footerLine())
 	return b.String()
 }

@@ -55,6 +55,7 @@ func (m Model) advanceCodeAnalyzer() (Model, tea.Cmd) {
 // enterProfileGuard enters StateProfileGuard and starts the XML permission diff.
 func (m Model) enterProfileGuard() (Model, tea.Cmd) {
 	m.notice = ""
+	m.profileGuardScroll = 0
 	m.profileGuardErr = nil
 	m.profileGuardResult = profileguard.CheckResult{}
 	m.profileGuardLoading = true
