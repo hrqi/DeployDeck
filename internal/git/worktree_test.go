@@ -125,3 +125,24 @@ func TestAddDetachedWorktree_DoesNotTouchWorkingTree(t *testing.T) {
 		t.Fatalf("expected worktree %s to be removed, stat err = %v", wtPath, err)
 	}
 }
+
+func TestShowFile(t *testing.T) {
+	if testing.Short() {
+		t.Skip("integration test skipped in short mode")
+	}
+	repo := initWorktreeTestRepo(t)
+	writeWorktreeFile(t, repo, "profiles/Admin.profile-meta.xml", "<Profile/>\n")
+	gitWorktreeRun(t, repo, "add", ".")
+	gitWorktreeRun(t, repo, "commit", "-m", "base")
+	gitWorktreeRun(t, repo, "branch", "target")
+
+	svc := git.New(exec.NewOSRunner())
+	data, exists, err := svc.ShowFile(context.Background(), repo, "target", "profiles/Admin.profile-meta.xml")
+	if err != nil || !exists || string(data) != "<Profile/>\n" {
+		t.Fatalf("ShowFile existing = (%q, %v, %v)", data, exists, err)
+	}
+	data, exists, err = svc.ShowFile(context.Background(), repo, "target", "profiles/Missing.profile-meta.xml")
+	if err != nil || exists || data != nil {
+		t.Fatalf("ShowFile missing = (%q, %v, %v)", data, exists, err)
+	}
+}

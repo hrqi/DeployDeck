@@ -76,3 +76,29 @@ func (s *Service) AddDetachedWorktree(ctx context.Context, dir, ref string) (wor
 	}
 	return wtPath, cleanup, nil
 }
+
+// ShowFile reads relPath at ref via `git cat-file -e` + `git show` without
+// modifying the working tree. When the file does not exist at ref, it returns
+// (nil, false, nil).
+func (s *Service) ShowFile(ctx context.Context, dir, ref, relPath string) (content []byte, exists bool, err error) {
+	root, err := s.RepoRoot(ctx, dir)
+	if err != nil {
+		return nil, false, err
+	}
+	spec := ref + ":" + filepath.ToSlash(relPath)
+	checkRes, err := s.runner.Run(ctx, newRequest(root, "cat-file", "-e", spec))
+	if err != nil {
+		return nil, false, fmt.Errorf("git: cat-file -e %s: %w", spec, err)
+	}
+	if checkRes.ExitCode != 0 {
+		return nil, false, nil
+	}
+	showRes, err := s.runner.Run(ctx, newRequest(root, "show", spec))
+	if err != nil {
+		return nil, false, fmt.Errorf("git: show %s: %w", spec, err)
+	}
+	if showRes.ExitCode != 0 {
+		return nil, false, fmt.Errorf("git: show %s: %s", spec, strings.TrimSpace(string(showRes.Stderr)))
+	}
+	return showRes.Stdout, true, nil
+}
