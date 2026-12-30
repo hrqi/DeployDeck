@@ -19,6 +19,26 @@ A VS Code extension that wraps the [`deploydeck`](https://github.com/malavolta/D
 | --- | --- | --- |
 | `deploydeck.binaryPath` | `"deploydeck"` | Path to the `deploydeck` CLI executable. |
 
+### Troubleshooting: "DeployDeck CLI not found" / Custom binary path
+
+On macOS and Linux, VS Code launched from the Dock/launcher may not inherit your shell `PATH` (for example, `~/go/bin` or `/opt/homebrew/bin`). If `deploydeck` is already installed but the extension cannot find it, find its full path with `which deploydeck` (macOS/Linux) or `where deploydeck` (Windows), then set `deploydeck.binaryPath`:
+
+1. Open VS Code Settings (`Cmd + ,` on macOS, `Ctrl + ,` on Windows/Linux).
+2. Search for `deploydeck.binaryPath`.
+3. Set it to the full executable path, for example:
+   - macOS (`go install`): `/Users/<user>/go/bin/deploydeck`
+   - macOS (Homebrew): `/opt/homebrew/bin/deploydeck`
+   - Windows (Scoop): `C:\Users\<user>\scoop\shims\deploydeck.exe`
+4. Click **Retry** in the DeployDeck panel.
+
+Or add it directly to your `settings.json`:
+
+```json
+{
+  "deploydeck.binaryPath": "/Users/<user>/go/bin/deploydeck"
+}
+```
+
 ## Installing `deploydeck`
 
 - **macOS (Homebrew)**: `brew install malavolta/tap/deploydeck`

@@ -59,6 +59,7 @@
   let confirmRecreate = false;
   let allowUnvalidated = false;
   let lastOutcomeRunId = '';
+  let activityLogOpen = false;
 
   const root = document.getElementById('app');
 
@@ -767,6 +768,178 @@
     );
   }
 
+  const OUTCOME_LABELS = {
+    delivered: 'Delivered',
+    planned: 'Plan Ready',
+    delivered_without_pr: 'Delivered (No PR)',
+    held: 'Action Required',
+    validation_failed: 'Validation Failed',
+    canceled: 'Canceled',
+    aborted: 'Aborted',
+    error: 'Error',
+  };
+
+  function statusLabel(status) {
+    return OUTCOME_LABELS[status] || String(status || '').replace(/_/g, ' ');
+  }
+
+  function stepGlyph(status) {
+    switch (status) {
+      case 'done':
+        return '✓';
+      case 'held':
+        return '!';
+      case 'failed':
+        return '✗';
+      case 'running':
+        return null;
+      default:
+        return '○';
+    }
+  }
+
+  function getLatestSteps() {
+    const latestWithSteps = [...state.events].reverse().find((ev) => Array.isArray(ev.steps) && ev.steps.length > 0);
+    return latestWithSteps?.steps || state.activeOutcome?.steps || [];
+  }
+
+  function renderProgressStepperCard() {
+    const steps = getLatestSteps();
+    if (!state.activeOp && steps.length === 0) {
+      return null;
+    }
+
+    const total = steps.length;
+    const doneCount = steps.filter((s) => s.status === 'done').length;
+    const heldStep = steps.find((s) => s.status === 'held');
+    const failedStep = steps.find((s) => s.status === 'failed');
+    const runningStep = steps.find((s) => s.status === 'running');
+
+    let barTone = 'progress-info';
+    let summaryText = `${doneCount} of ${total} steps completed`;
+    let titleText = 'Progress';
+    if (state.activeOp) {
+      barTone = 'progress-info';
+      titleText = state.activeOp === 'promote' ? 'Promoting…' : 'Resuming…';
+      summaryText = runningStep ? `${runningStep.label} (${doneCount}/${total})` : `${doneCount} of ${total} steps`;
+    } else if (failedStep || state.activeOutcome?.status === 'error' || state.activeOutcome?.status === 'validation_failed') {
+      barTone = 'progress-err';
+      titleText = 'Stopped with Errors';
+    } else if (heldStep || state.activeOutcome?.status === 'held') {
+      barTone = 'progress-warn';
+      titleText = 'Waiting for Your Action';
+      summaryText = `${doneCount} of ${total} steps · paused on ${heldStep ? heldStep.label : 'check'}`;
+    } else if (total > 0 && doneCount === total) {
+      barTone = 'progress-ok';
+      titleText = 'Completed';
+      summaryText = `All ${total} steps completed`;
+    }
+
+    const pct = total > 0 ? Math.round((doneCount / total) * 100) : 0;
+    const cardTone =
+      barTone === 'progress-err'
+        ? 'card progress-card card-err'
+        : barTone === 'progress-warn'
+        ? 'card progress-card card-warn'
+        : barTone === 'progress-ok'
+        ? 'card progress-card card-ok'
+        : 'card progress-card';
+
+    return el(
+      'div',
+      { className: cardTone },
+      el(
+        'div',
+        { className: 'row progress-header' },
+        el(
+          'div',
+          { className: 'progress-title-wrap' },
+          state.activeOp ? el('span', { className: 'spinner' }) : null,
+          el('h2', { className: 'm-0', text: titleText })
+        ),
+        el(
+          'div',
+          { className: 'progress-right' },
+          total > 0 ? el('span', { className: 'progress-pct', text: `${pct}%` }) : null,
+          state.activeOp
+            ? el('button', {
+                className: 'ghost',
+                text: 'Stop',
+                onClick: () => vscode.postMessage({ type: 'cancelActiveOperation' }),
+              })
+            : null
+        )
+      ),
+      total > 0
+        ? el(
+            'div',
+            { className: 'progress-track-wrap' },
+            el('progress', {
+              className: `progress-bar ${barTone}`,
+              value: String(doneCount),
+              max: String(total),
+            }),
+            el('div', { className: 'progress-summary', text: summaryText })
+          )
+        : state.activeOp
+        ? el('div', { className: 'muted mt-4', text: 'Starting promotion workflow…' })
+        : null,
+      steps.length > 0
+        ? el(
+            'div',
+            { className: 'stepper' },
+            steps.map((s) => {
+              const glyph = stepGlyph(s.status);
+              return el(
+                'div',
+                { className: `step-chip step-chip-${s.status}` },
+                s.status === 'running'
+                  ? el('span', { className: 'spinner step-spinner' })
+                  : el('span', { className: 'step-glyph', text: glyph }),
+                el('span', { className: 'step-label', text: s.label })
+              );
+            })
+          )
+        : null
+    );
+  }
+
+  function renderActivityLogCard() {
+    if (state.events.length === 0) {
+      return null;
+    }
+    return el(
+      'details',
+      {
+        className: 'card log-card',
+        open: activityLogOpen,
+        onToggle: (e) => {
+          activityLogOpen = Boolean(e.target.open);
+        },
+      },
+      el(
+        'summary',
+        { className: 'log-summary' },
+        el('span', { className: 'log-title', text: 'Activity Log' }),
+        el('span', { className: 'log-count', text: `${state.events.length} event${state.events.length === 1 ? '' : 's'}` })
+      ),
+      el(
+        'div',
+        { className: 'events-log' },
+        state.events.map((ev) =>
+          el(
+            'div',
+            { className: 'event-line' },
+            el('span', { className: 'event-time', text: formatEventTime(ev.timestamp) }),
+            el('span', { className: 'event-phase', text: ev.phase }),
+            el('span', { className: `event-status step-${ev.status}`, text: ev.status }),
+            ev.message ? el('span', { className: 'event-msg', text: ev.message }) : null
+          )
+        )
+      )
+    );
+  }
+
   function renderOutcomeCard(title, outcome, options) {
     if (!outcome) {
       return null;
@@ -774,31 +947,33 @@
     const isPlan = Boolean(options?.isPlan);
     const cardClass =
       outcome.status === 'delivered' || outcome.status === 'planned'
-        ? 'card card-ok'
+        ? 'card result-card card-ok'
         : outcome.status === 'held' || outcome.status === 'delivered_without_pr'
-        ? 'card card-warn'
+        ? 'card result-card card-warn'
         : outcome.status === 'error' || outcome.status === 'validation_failed'
-        ? 'card card-err'
-        : 'card';
+        ? 'card result-card card-err'
+        : 'card result-card';
 
-    const kv = [];
-    const addKv = (k, v) => {
+    const metaItems = [];
+    const addMeta = (k, v, mono) => {
       if (v) {
-        kv.push(el('div', { className: 'kv-k', text: k }));
-        kv.push(el('div', { className: 'kv-v mono', text: v }));
+        metaItems.push(
+          el(
+            'div',
+            { className: 'meta-cell' },
+            el('div', { className: 'meta-label', text: k }),
+            el('div', { className: mono ? 'meta-value mono' : 'meta-value', text: v })
+          )
+        );
       }
     };
-    addKv('Ticket', outcome.ticket);
-    addKv('Target', outcome.target);
-    addKv('Org', outcome.org);
-    addKv('Branch', outcome.promotionBranch);
-    addKv('Run ID', outcome.runId);
-    addKv('Job ID', outcome.jobId);
-    if (outcome.screen && outcome.status === 'held') {
-      addKv('Screen', outcome.screen);
-    }
-    if (outcome.branch) {
-      addKv('HEAD', outcome.branch);
+    addMeta('Ticket', outcome.ticket, false);
+    addMeta('Target', outcome.org ? `${outcome.target} (${outcome.org})` : outcome.target, false);
+    addMeta('Promotion Branch', outcome.promotionBranch, true);
+    addMeta('Run ID', outcome.runId, true);
+    addMeta('Job ID', outcome.jobId, true);
+    if (outcome.branch && outcome.branch !== outcome.promotionBranch) {
+      addMeta('Current Branch', outcome.branch, true);
     }
 
     const actions = outcome.allowedActions || [];
@@ -812,29 +987,63 @@
       allowUnvalidated = false;
     }
 
+    const primaryActions = actions.filter((a) => a === 'continue' || a === 'reuse' || a === 'override');
+    const destructiveActions = actions.filter((a) => a === 'recreate' || a === 'abort');
+    const otherActions = actions.filter((a) => !primaryActions.includes(a) && !destructiveActions.includes(a));
+
+    const makeActionBtn = (action) => {
+      const blockedByRecreate = action === 'recreate' && needsRecreateFlag && !confirmRecreate;
+      const blockedByUnvalidated = action === 'continue' && needsUnvalidatedFlag && !allowUnvalidated;
+      const btnClass =
+        action === 'abort' || action === 'recreate'
+          ? 'danger'
+          : action === 'continue' || action === 'reuse' || action === 'override'
+          ? ''
+          : 'secondary';
+      return el('button', {
+        className: btnClass,
+        disabled: Boolean(state.activeOp) || blockedByRecreate || blockedByUnvalidated,
+        text: ACTION_LABELS[action] || action,
+        onClick: () =>
+          vscode.postMessage({
+            type: 'resume',
+            params: {
+              runId: outcome.runId,
+              action,
+              confirmRecreate: action === 'recreate' && confirmRecreate ? true : undefined,
+              allowUnvalidated: action === 'continue' && allowUnvalidated ? true : undefined,
+            },
+          }),
+      });
+    };
+
+    const hasConsent =
+      (actions.includes('recreate') && needsRecreateFlag) ||
+      (actions.includes('continue') && needsUnvalidatedFlag);
+
     return el(
       'div',
       { className: cardClass },
       el(
         'div',
-        { className: 'row' },
-        el('h2', { text: title }),
-        el('span', { className: statusBadgeClass(outcome.status), text: outcome.status.replace(/_/g, ' ') })
+        { className: 'row result-header' },
+        el('h2', { className: 'm-0', text: title }),
+        el('span', { className: statusBadgeClass(outcome.status), text: statusLabel(outcome.status) })
       ),
       outcome.holdReason
-        ? el('p', { className: 'mt-6 text-warn fw-500', text: outcome.holdReason })
+        ? el('div', { className: 'callout callout-warn', text: outcome.holdReason })
         : null,
       outcome.error
-        ? el('p', { className: 'mt-6 text-err', text: outcome.error })
+        ? el('div', { className: 'callout callout-err', text: outcome.error })
         : null,
-      kv.length ? el('div', { className: 'kv-grid' }, kv) : null,
+      metaItems.length ? el('div', { className: 'meta-grid' }, metaItems) : null,
       outcome.prUrl && isSafeHttpUrl(outcome.prUrl)
         ? el(
             'div',
-            { className: 'mt-6' },
-            el('a', {
-              className: 'link',
-              text: `Open PR: ${outcome.prUrl}`,
+            { className: 'mt-8' },
+            el('button', {
+              className: 'secondary',
+              text: 'Open Pull Request',
               onClick: () => vscode.postMessage({ type: 'openUrl', url: outcome.prUrl }),
             })
           )
@@ -842,7 +1051,7 @@
       outcome.compareUrl && isSafeHttpUrl(outcome.compareUrl)
         ? el(
             'div',
-            { className: 'mt-4' },
+            { className: 'mt-6' },
             el('a', {
               className: 'link',
               text: 'Open GitHub Compare URL',
@@ -853,8 +1062,8 @@
       outcome.commits?.length
         ? el(
             'div',
-            { className: 'mt-6' },
-            el('div', { className: 'muted', text: `Commits (${outcome.commits.length}):` }),
+            { className: 'mt-8' },
+            el('div', { className: 'section-label', text: `Commits (${outcome.commits.length})` }),
             el(
               'ul',
               { className: 'plain-list' },
@@ -867,8 +1076,8 @@
       outcome.warnings?.length
         ? el(
             'div',
-            { className: 'mt-6' },
-            el('div', { className: 'muted', text: 'Warnings:' }),
+            { className: 'mt-8' },
+            el('div', { className: 'section-label text-warn', text: 'Warnings' }),
             el(
               'ul',
               { className: 'warn-list text-warn' },
@@ -879,8 +1088,8 @@
       outcome.conflictedFiles?.length
         ? el(
             'div',
-            { className: 'mt-6' },
-            el('div', { className: 'muted', text: 'Conflicted files (resolve & git add, then Continue):' }),
+            { className: 'mt-8' },
+            el('div', { className: 'section-label', text: 'Conflicted files (resolve and stage them, then click Continue)' }),
             el(
               'ul',
               { className: 'plain-list mono' },
@@ -894,134 +1103,66 @@
       !isPlan && outcome.status === 'held' && outcome.runId
         ? el(
             'div',
-            { className: 'section-divider-lg' },
-            actions.includes('recreate') && needsRecreateFlag
+            { className: 'action-footer' },
+            hasConsent
               ? el(
-                  'label',
-                  { className: 'checkbox-inline' },
-                  el('input', {
-                    type: 'checkbox',
-                    checked: confirmRecreate,
-                    onChange: (e) => {
-                      confirmRecreate = e.target.checked;
-                      render();
-                    },
-                  }),
-                  'Confirm deleting the existing branch and closing its PR (--confirm-recreate)'
-                )
-              : null,
-            actions.includes('continue') && needsUnvalidatedFlag
-              ? el(
-                  'label',
-                  { className: 'checkbox-inline' },
-                  el('input', {
-                    type: 'checkbox',
-                    checked: allowUnvalidated,
-                    onChange: (e) => {
-                      allowUnvalidated = e.target.checked;
-                      render();
-                    },
-                  }),
-                  'Allow pushing without a new validation (--allow-unvalidated)'
+                  'div',
+                  { className: 'consent-box' },
+                  actions.includes('recreate') && needsRecreateFlag
+                    ? el(
+                        'label',
+                        { className: 'checkbox-inline m-0' },
+                        el('input', {
+                          type: 'checkbox',
+                          checked: confirmRecreate,
+                          onChange: (e) => {
+                            confirmRecreate = e.target.checked;
+                            render();
+                          },
+                        }),
+                        'I confirm deleting the existing promotion branch and closing its PR'
+                      )
+                    : null,
+                  actions.includes('continue') && needsUnvalidatedFlag
+                    ? el(
+                        'label',
+                        { className: 'checkbox-inline m-0' },
+                        el('input', {
+                          type: 'checkbox',
+                          checked: allowUnvalidated,
+                          onChange: (e) => {
+                            allowUnvalidated = e.target.checked;
+                            render();
+                          },
+                        }),
+                        'Allow pushing this branch without running a new validation'
+                      )
+                    : null
                 )
               : null,
             el(
               'div',
-              { className: 'btn-row' },
-              actions.map((action) => {
-                const blockedByRecreate = action === 'recreate' && needsRecreateFlag && !confirmRecreate;
-                const blockedByUnvalidated = action === 'continue' && needsUnvalidatedFlag && !allowUnvalidated;
-                const btnClass =
-                  action === 'abort' || action === 'recreate'
-                    ? 'danger'
-                    : action === 'continue' || action === 'reuse' || action === 'override'
-                    ? ''
-                    : 'secondary';
-                return el('button', {
-                  className: btnClass,
-                  disabled: Boolean(state.activeOp) || blockedByRecreate || blockedByUnvalidated,
-                  text: ACTION_LABELS[action] || action,
+              { className: 'action-bar' },
+              el(
+                'div',
+                { className: 'action-group' },
+                primaryActions.map(makeActionBtn),
+                otherActions.map(makeActionBtn)
+              ),
+              el(
+                'div',
+                { className: 'action-group action-group-right' },
+                el('button', {
+                  className: 'ghost',
+                  disabled: Boolean(state.activeOp),
+                  text: 'Re-check status',
                   onClick: () =>
                     vscode.postMessage({
                       type: 'resume',
-                      params: {
-                        runId: outcome.runId,
-                        action,
-                        confirmRecreate: action === 'recreate' && confirmRecreate ? true : undefined,
-                        allowUnvalidated: action === 'continue' && allowUnvalidated ? true : undefined,
-                      },
+                      params: { runId: outcome.runId },
                     }),
-                });
-              }),
-              el('button', {
-                className: 'ghost',
-                disabled: Boolean(state.activeOp),
-                text: 'Re-check status',
-                onClick: () =>
-                  vscode.postMessage({
-                    type: 'resume',
-                    params: { runId: outcome.runId },
-                  }),
-              })
-            )
-          )
-        : null
-    );
-  }
-
-  function renderProgressCard() {
-    if (!state.activeOp && state.events.length === 0) {
-      return null;
-    }
-    const latestWithSteps = [...state.events].reverse().find((ev) => Array.isArray(ev.steps) && ev.steps.length > 0);
-    const steps = latestWithSteps?.steps || state.activeOutcome?.steps || [];
-
-    return el(
-      'div',
-      { className: 'card' },
-      el(
-        'div',
-        { className: 'row' },
-        el(
-          'h2',
-          null,
-          state.activeOp ? el('span', { className: 'spinner' }) : null,
-          state.activeOp ? `${state.activeOp === 'promote' ? 'Promoting' : 'Resuming'}…` : 'Progress Log'
-        ),
-        state.activeOp
-          ? el('button', {
-              className: 'ghost',
-              text: 'Stop',
-              onClick: () => vscode.postMessage({ type: 'cancelActiveOperation' }),
-            })
-          : null
-      ),
-      steps.length > 0
-        ? el(
-            'ul',
-            { className: 'step-list' },
-            steps.map((s) =>
-              el(
-                'li',
-                { className: 'step-item' },
-                el('span', { className: `step-status step-${s.status}`, text: s.status }),
-                el('span', { text: s.label })
-              )
-            )
-          )
-        : null,
-      state.events.length > 0
-        ? el(
-            'div',
-            { className: 'events-log' },
-            state.events.map((ev) =>
-              el(
-                'div',
-                { className: 'event-line' },
-                el('span', { className: 'muted', text: `${formatEventTime(ev.timestamp)} ` }),
-                el('span', { className: 'fw-600', text: ev.phase }),
-                el('span', { text: ` [${ev.status}]` }),
-                ev.message ? el('span', { className: 'muted', text: ` — ${ev.message}` }) : null
+                }),
+                destructiveActions.map(makeActionBtn)
               )
             )
           )
@@ -1034,11 +1175,12 @@
       'div',
       null,
       renderPromoteForm(),
-      renderProgressCard(),
+      renderProgressStepperCard(),
       renderOutcomeCard('Result', state.activeOutcome, { isPlan: false }),
       state.planOutcome && !state.activeOutcome && !state.activeOp
         ? renderOutcomeCard('Plan Preview', state.planOutcome, { isPlan: true })
-        : null
+        : null,
+      renderActivityLogCard()
     );
   }
 
