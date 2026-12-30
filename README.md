@@ -24,12 +24,13 @@ needs you (see [Automatic promotion](#automatic-promotion)):
 4. **Cherry-pick** — interactive conflict resolution, then post-pick verification.
 5. **Delta** — builds the package with `sfdx-git-delta`.
 6. **Code Analyzer** — runs `sf code-analyzer run` differentially (target vs. `HEAD`) and blocks advancing if new violations appear.
-7. **Validate** — CheckOnly against the org, with real failure detail: component
+7. **Profile Guard** — checks changed `*.profile-meta.xml` files for `objectPermissions`, `fieldPermissions`, and `classAccesses` changes (warning-only; you can press `Enter` to continue).
+8. **Validate** — CheckOnly against the org, with real failure detail: component
    `file:line`, test stack traces, per-class coverage below the gate.
-8. **PR** — pushes and opens the PR (optional AI title/description + a verifiable
+9. **PR** — pushes and opens the PR (optional AI title/description + a verifiable
    signature).
-9. **Deploy** — promotes the validated job, optionally behind a per-environment
-   approval gate.
+10. **Deploy** — promotes the validated job, optionally behind a per-environment
+    approval gate.
 
 ## Requirements
 
@@ -144,6 +145,13 @@ codeAnalyzer:
   # ruleSelector: Recommended     # optional, e.g. Recommended or eslint
   # maxSeverity: 3                # optional, 1 (Critical) .. 5 (Info)
   failOnIncrease: true
+
+# Profile Permission Guard (pure Go XML diff over *.profile-meta.xml).
+# Optional: omit the block and it runs ENABLED by default, warning (without
+# blocking) when objectPermissions, fieldPermissions or classAccesses change
+# relative to origin/<target>. Set enabled: false to opt out.
+profileGuard:
+  enabled: true
 
 # --- optional below ---
 
@@ -273,6 +281,8 @@ when something needs a person:
 | Package | it has destructive changes | `el package incluye cambios destructivos` |
 | Code Analyzer | new violations appeared (`origin > target`) | `Code Analyzer detectó nuevas violaciones` |
 | Code Analyzer | `sf code-analyzer run` failed | `Code Analyzer falló` |
+| Profile Guard | object/field/class permissions changed in `*.profile-meta.xml` | `se detectaron cambios de permisos en perfiles` |
+| Profile Guard | profile XML could not be parsed/read | `no se pudieron analizar los perfiles` |
 | Deploy queue | the queue query failed | `no se pudo consultar la cola de deploys` |
 | Validation result | the validation did not end in `Succeeded` (e.g. `SucceededPartial`) | `la validación no terminó en Succeeded` |
 | Push | the push failed | `el push falló` |
