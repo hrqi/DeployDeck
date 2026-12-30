@@ -115,7 +115,6 @@ func discoverData(ctx context.Context, dir string, args discoverArgs) (discoverR
 	if err != nil {
 		return discoverResult{}, err
 	}
-	g.WithLocalOnly(cfg.LocalOnly)
 	return buildDiscoverResult(ctx, g, r, cfg, args)
 }
 
@@ -184,8 +183,8 @@ func buildDiscoverResult(ctx context.Context, g *git.Service, r roots, cfg confi
 	if res.Target != "" && res.SourceBranch != "" {
 		dr, err := g.Discover(ctx, r.GitRoot, git.DiscoverOptions{
 			Ticket: ticket,
-			Target: res.Target,
-			Source: res.SourceBranch,
+			Target: strings.TrimPrefix(res.Target, "origin/"),
+			Source: strings.TrimPrefix(res.SourceBranch, "origin/"),
 			Cfg:    cfg,
 		})
 		if err == nil {
