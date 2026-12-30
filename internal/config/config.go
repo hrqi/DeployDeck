@@ -153,6 +153,12 @@ type Config struct {
 	// Delta configures HU-007's sgd-backed delta generation.
 	Delta DeltaConfig `yaml:"delta"`
 
+	// CodeAnalyzer configures differential Salesforce Code Analyzer
+	// (`sf code-analyzer run`) validation between PackageReview and
+	// QueueReview. Optional; Load defaults Enabled and FailOnIncrease to true
+	// and ConfigFile to DefaultCodeAnalyzerConfigFile.
+	CodeAnalyzer CodeAnalyzerConfig `yaml:"codeAnalyzer"`
+
 	// PollIntervalSeconds/PollTimeoutSeconds control HU-011's Salesforce
 	// deploy-report polling loop: how often (seconds) to poll, and the
 	// hard timeout (seconds) after which a still-in-progress validation is

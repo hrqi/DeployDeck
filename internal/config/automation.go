@@ -22,6 +22,7 @@ const (
 const (
 	CheckpointVerification = "verification"
 	CheckpointPackage      = "package"
+	CheckpointCodeAnalyzer = "codeAnalyzer"
 	CheckpointQueue        = "queue"
 	CheckpointPush         = "push"
 	CheckpointPR           = "pr"
@@ -32,6 +33,7 @@ const (
 var AutomationCheckpoints = []string{
 	CheckpointVerification,
 	CheckpointPackage,
+	CheckpointCodeAnalyzer,
 	CheckpointQueue,
 	CheckpointPush,
 	CheckpointPR,
