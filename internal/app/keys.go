@@ -11,6 +11,7 @@ import (
 	"github.com/malavolta/DeployDeck/internal/config"
 	"github.com/malavolta/DeployDeck/internal/git"
 	"github.com/malavolta/DeployDeck/internal/github"
+	"github.com/malavolta/DeployDeck/internal/prereq"
 	"github.com/malavolta/DeployDeck/internal/runs"
 )
 

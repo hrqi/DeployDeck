@@ -14,22 +14,22 @@ import (
 
 // Hold reasons, shown after pauseLabel.
 const (
-	holdUncleanPick     = "el cherry-pick no terminó limpiamente"
-	holdPartial         = "la promoción es parcial: revisa los ficheros marcados"
+	holdUncleanPick            = "el cherry-pick no terminó limpiamente"
+	holdPartial                = "la promoción es parcial: revisa los ficheros marcados"
 	holdEmptyPackage           = "el package está vacío"
 	holdSensitive              = "el package incluye tipos sensibles"
 	holdDestructive            = "el package incluye cambios destructivos"
 	holdCodeAnalyzerViolations = "Code Analyzer detectó nuevas violaciones"
 	holdCodeAnalyzerFailed     = "Code Analyzer falló"
 	holdQueueFailed            = "no se pudo consultar la cola de deploys"
-	holdNotSucceeded    = "la validación no terminó en Succeeded"
-	holdNotValidated    = "esta corrida no tiene una validación exitosa"
-	holdPushFailed      = "el push falló"
-	holdPRFailed        = "la creación del PR falló"
-	holdConfiguredStop  = "parada configurada en automation.stops"
-	pauseLabel          = "automático en pausa: "
-	planConsentLine     = "Al confirmar, DeployDeck continúa solo: hace push de la rama y crea el PR."
-	maxPilotSettleSteps = 8
+	holdNotSucceeded           = "la validación no terminó en Succeeded"
+	holdNotValidated           = "esta corrida no tiene una validación exitosa"
+	holdPushFailed             = "el push falló"
+	holdPRFailed               = "la creación del PR falló"
+	holdConfiguredStop         = "parada configurada en automation.stops"
+	pauseLabel                 = "automático en pausa: "
+	planConsentLine            = "Al confirmar, DeployDeck continúa solo: hace push de la rama y crea el PR."
+	maxPilotSettleSteps        = 8
 )
 
 // pilot is the automatic-flow state of one run.

@@ -281,6 +281,8 @@ func validPackagePath() string {
 var blockedNotice = map[State][]string{
 	// An empty package needs the explicit `o` override before Enter validates.
 	StatePackageReview: {"enter"},
+	// Blocking prerequisites explain why `c` cannot continue yet.
+	StatePrereqCheck: {"c"},
 }
 
 func isBlockedNotice(s State, k string) bool {

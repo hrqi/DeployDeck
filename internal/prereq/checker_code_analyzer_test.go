@@ -25,11 +25,9 @@ func TestCheckCodeAnalyzer_DisabledEmitsNothing(t *testing.T) {
 func TestCheckCodeAnalyzer_MissingPluginAndConfigBlock(t *testing.T) {
 	dir := t.TempDir()
 	enabled := true
-	sf := salesforce.New(&exec.FakeRunner{
-		Results: map[string]exec.CommandResult{
-			"sf plugins --json": {ExitCode: 0, Stdout: []byte(`[]`)},
-		},
-	})
+	fr := exec.NewFakeRunner()
+	fr.When("sf", []string{"plugins", "--json"}, exec.CommandResult{ExitCode: 0, Stdout: []byte(`[]`)})
+	sf := salesforce.New(fr)
 	c := &Checker{
 		GitRoot:    dir,
 		ProjectDir: dir,
@@ -60,11 +58,9 @@ func TestCheckCodeAnalyzer_InstalledAndConfigPresentOK(t *testing.T) {
 		t.Fatal(err)
 	}
 	enabled := true
-	sf := salesforce.New(&exec.FakeRunner{
-		Results: map[string]exec.CommandResult{
-			"sf plugins --json": {ExitCode: 0, Stdout: []byte(`[{"name":"@salesforce/plugin-code-analyzer","version":"5.2.0"}]`)},
-		},
-	})
+	fr := exec.NewFakeRunner()
+	fr.When("sf", []string{"plugins", "--json"}, exec.CommandResult{ExitCode: 0, Stdout: []byte(`[{"name":"@salesforce/plugin-code-analyzer","version":"5.2.0"}]`)})
+	sf := salesforce.New(fr)
 	c := &Checker{
 		GitRoot:    dir,
 		ProjectDir: dir,

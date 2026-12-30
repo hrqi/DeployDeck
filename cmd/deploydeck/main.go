@@ -324,7 +324,7 @@ func defaultRunTUI(dir string) error {
 // defaultRunTUI.
 func composeAppDeps(runner exec.Runner, g *git.Service, cfg config.Config, r roots) app.Deps {
 	return app.Deps{
-		Git:   g,
+		Git:      g,
 		SF:       salesforce.New(runner),
 		Delta:    delta.New(runner),
 		Analyzer: analyzer.New(runner),

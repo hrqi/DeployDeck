@@ -142,11 +142,8 @@ func TestCodeAnalyzer_ErrorBlocksAdvance(t *testing.T) {
 }
 
 func TestPrereq_CodeAnalyzerPluginInstallConfirmation(t *testing.T) {
-	fr := &exec.FakeRunner{
-		Results: map[string]exec.CommandResult{
-			"sf plugins install code-analyzer": {ExitCode: 0},
-		},
-	}
+	fr := exec.NewFakeRunner()
+	fr.When("sf", []string{"plugins", "install", "code-analyzer"}, exec.CommandResult{ExitCode: 0})
 	m := New(Deps{
 		Dir:    "/repo",
 		SF:     salesforce.New(fr),

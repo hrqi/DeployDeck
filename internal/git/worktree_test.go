@@ -3,6 +3,7 @@ package git_test
 import (
 	"context"
 	"os"
+	osexec "os/exec"
 	"path/filepath"
 	"reflect"
 	"testing"
@@ -11,26 +12,59 @@ import (
 	"github.com/malavolta/DeployDeck/internal/git"
 )
 
+func initWorktreeTestRepo(t *testing.T) string {
+	t.Helper()
+	repo := t.TempDir()
+	gitWorktreeRun(t, repo, "init", "-b", "main")
+	return repo
+}
+
+func writeWorktreeFile(t *testing.T, repo, rel, content string) {
+	t.Helper()
+	full := filepath.Join(repo, filepath.FromSlash(rel))
+	if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(full, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func gitWorktreeRun(t *testing.T, repo string, args ...string) {
+	t.Helper()
+	cmd := osexec.Command("git", args...)
+	cmd.Dir = repo
+	cmd.Env = append(os.Environ(),
+		"GIT_AUTHOR_NAME=Test",
+		"GIT_AUTHOR_EMAIL=test@example.com",
+		"GIT_COMMITTER_NAME=Test",
+		"GIT_COMMITTER_EMAIL=test@example.com",
+	)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("git %v: %v\n%s", args, err, out)
+	}
+}
+
 func TestChangedFilesFilter_ACMR(t *testing.T) {
 	if testing.Short() {
 		t.Skip("integration test skipped in short mode")
 	}
-	repo := initTestRepo(t)
-	writeFile(t, repo, "keep.txt", "v1\n")
-	writeFile(t, repo, "modify.txt", "v1\n")
-	writeFile(t, repo, "delete.txt", "v1\n")
-	gitRun(t, repo, "add", ".")
-	gitRun(t, repo, "commit", "-m", "base")
-	gitRun(t, repo, "branch", "target")
+	repo := initWorktreeTestRepo(t)
+	writeWorktreeFile(t, repo, "keep.txt", "v1\n")
+	writeWorktreeFile(t, repo, "modify.txt", "v1\n")
+	writeWorktreeFile(t, repo, "delete.txt", "v1\n")
+	gitWorktreeRun(t, repo, "add", ".")
+	gitWorktreeRun(t, repo, "commit", "-m", "base")
+	gitWorktreeRun(t, repo, "branch", "target")
 
-	gitRun(t, repo, "checkout", "-b", "feature")
-	writeFile(t, repo, "modify.txt", "v2\n")
-	writeFile(t, repo, "added.txt", "new\n")
+	gitWorktreeRun(t, repo, "checkout", "-b", "feature")
+	writeWorktreeFile(t, repo, "modify.txt", "v2\n")
+	writeWorktreeFile(t, repo, "added.txt", "new\n")
 	if err := os.Remove(filepath.Join(repo, "delete.txt")); err != nil {
 		t.Fatal(err)
 	}
-	gitRun(t, repo, "add", "-A")
-	gitRun(t, repo, "commit", "-m", "changes")
+	gitWorktreeRun(t, repo, "add", "-A")
+	gitWorktreeRun(t, repo, "commit", "-m", "changes")
 
 	svc := git.New(exec.NewOSRunner())
 	got, err := svc.ChangedFilesFilter(context.Background(), repo, "target", "HEAD", "ACMR")
@@ -47,16 +81,16 @@ func TestAddDetachedWorktree_DoesNotTouchWorkingTree(t *testing.T) {
 	if testing.Short() {
 		t.Skip("integration test skipped in short mode")
 	}
-	repo := initTestRepo(t)
-	writeFile(t, repo, "a.cls", "base\n")
-	gitRun(t, repo, "add", ".")
-	gitRun(t, repo, "commit", "-m", "base")
-	gitRun(t, repo, "branch", "target")
+	repo := initWorktreeTestRepo(t)
+	writeWorktreeFile(t, repo, "a.cls", "base\n")
+	gitWorktreeRun(t, repo, "add", ".")
+	gitWorktreeRun(t, repo, "commit", "-m", "base")
+	gitWorktreeRun(t, repo, "branch", "target")
 
-	gitRun(t, repo, "checkout", "-b", "feature")
-	writeFile(t, repo, "a.cls", "feature\n")
-	gitRun(t, repo, "add", ".")
-	gitRun(t, repo, "commit", "-m", "update")
+	gitWorktreeRun(t, repo, "checkout", "-b", "feature")
+	writeWorktreeFile(t, repo, "a.cls", "feature\n")
+	gitWorktreeRun(t, repo, "add", ".")
+	gitWorktreeRun(t, repo, "commit", "-m", "update")
 
 	svc := git.New(exec.NewOSRunner())
 	wtPath, cleanup, err := svc.AddDetachedWorktree(context.Background(), repo, "target")
