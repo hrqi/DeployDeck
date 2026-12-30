@@ -17,6 +17,7 @@ import (
 	"github.com/malavolta/DeployDeck/internal/git"
 	"github.com/malavolta/DeployDeck/internal/github"
 	"github.com/malavolta/DeployDeck/internal/prereq"
+	"github.com/malavolta/DeployDeck/internal/profileguard"
 	"github.com/malavolta/DeployDeck/internal/provenance"
 	"github.com/malavolta/DeployDeck/internal/runs"
 	"github.com/malavolta/DeployDeck/internal/salesforce"
@@ -1304,6 +1305,34 @@ func (m Model) quitCmd() tea.Cmd {
 
 func (m Model) codeAnalyzerEnabled() bool {
 	return m.deps.Config.CodeAnalyzer.IsEnabled() && m.deps.Analyzer != nil
+}
+
+func (m Model) profileGuardEnabled() bool {
+	return m.deps.Config.ProfileGuard.IsEnabled() && m.deps.ProfileGuard != nil
+}
+
+// profileGuardDoneMsg carries the result of checking changed *.profile-meta.xml files.
+type profileGuardDoneMsg struct {
+	result profileguard.CheckResult
+	err    error
+}
+
+func (m Model) profileGuardCmd() tea.Cmd {
+	svc := m.deps.ProfileGuard
+	g := m.deps.Git
+	req := profileguard.CheckRequest{
+		GitRoot:      m.deps.GitRoot,
+		ProjectDir:   m.deps.ProjectDir,
+		TargetBranch: m.plan.TargetBranch,
+	}
+	parent := m.ctx()
+	return func() tea.Msg {
+		if svc == nil {
+			return profileGuardDoneMsg{err: errors.New("servicio de validación de perfiles no configurado")}
+		}
+		res, err := svc.CheckDiff(parent, g, req)
+		return profileGuardDoneMsg{result: res, err: err}
+	}
 }
 
 // codeAnalyzerDoneMsg carries the result of a differential Code Analyzer run.

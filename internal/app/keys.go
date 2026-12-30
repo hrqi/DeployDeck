@@ -57,6 +57,8 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.keyPackageReview(msg)
 	case StateCodeAnalyzer:
 		return m.keyCodeAnalyzer(msg)
+	case StateProfileGuard:
+		return m.keyProfileGuard(msg)
 	case StateQueueReview:
 		return m.keyQueueReview(msg)
 	case StateValidationStart:
@@ -1328,10 +1330,36 @@ func (m Model) confirmPackageReview() (Model, tea.Cmd) {
 		m, spin := m.startSpinner()
 		return m, tea.Batch(m.codeAnalyzerCmd(), spin)
 	}
-	m.queueErr = nil
-	m.queueLoading = true
-	m.state = StateQueueReview
-	return m, m.queueCmd()
+	if m.profileGuardEnabled() {
+		return m.enterProfileGuard()
+	}
+	return m.enterQueueReview()
+}
+
+// keyProfileGuard handles the warning-only Profile Permission Guard screen.
+// Users can always press Enter to continue, r to re-scan, Esc to go back, or
+// q to quit.
+func (m Model) keyProfileGuard(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	if m.profileGuardLoading {
+		return m, nil
+	}
+	switch {
+	case key.Matches(msg, keys.Enter):
+		return m.advanceProfileGuard()
+	case key.Matches(msg, keys.Retry):
+		return m.enterProfileGuard()
+	case key.Matches(msg, keys.Esc):
+		m.notice = ""
+		if m.codeAnalyzerEnabled() {
+			m.state = StateCodeAnalyzer
+		} else {
+			m.state = StatePackageReview
+		}
+		return m, nil
+	case key.Matches(msg, keys.Quit):
+		return m, m.quitCmd()
+	}
+	return m, nil
 }
 
 // keyCodeAnalyzer handles the differential Code Analyzer screen. Advancing is

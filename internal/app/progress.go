@@ -89,26 +89,45 @@ func progressSteps(m Model) []progressStep {
 			steps[i].status = stepPending
 		}
 	}
-	if m.codeAnalyzerEnabled() {
-		caStatus := stepPending
-		switch {
-		case m.state == StateCodeAnalyzer:
+	if m.codeAnalyzerEnabled() || m.profileGuardEnabled() {
+		out := make([]progressStep, 0, len(steps)+2)
+		out = append(out, steps[:stepQueue]...)
+		if m.codeAnalyzerEnabled() {
+			caStatus := stepPending
 			switch {
-			case m.analyzerLoading:
-				caStatus = stepRunning
-			case m.analyzerErr != nil || !m.analyzerResult.Passed:
-				caStatus = stepFailed
-			default:
-				caStatus = stepHeld
+			case m.state == StateCodeAnalyzer:
+				switch {
+				case m.analyzerLoading:
+					caStatus = stepRunning
+				case m.analyzerErr != nil || !m.analyzerResult.Passed:
+					caStatus = stepFailed
+				default:
+					caStatus = stepHeld
+				}
+			case flowRank(m) > 8 || m.state == StateFailed || m.state == StateCanceled:
+				caStatus = stepDone
 			}
-		case flowRank(m) > 8 || m.state == StateFailed || m.state == StateCanceled:
-			caStatus = stepDone
+			out = append(out, progressStep{label: "code analyzer", status: caStatus})
 		}
-		withCA := make([]progressStep, 0, len(steps)+1)
-		withCA = append(withCA, steps[:stepQueue]...)
-		withCA = append(withCA, progressStep{label: "code analyzer", status: caStatus})
-		withCA = append(withCA, steps[stepQueue:]...)
-		return withCA
+		if m.profileGuardEnabled() {
+			pgStatus := stepPending
+			switch {
+			case m.state == StateProfileGuard:
+				switch {
+				case m.profileGuardLoading:
+					pgStatus = stepRunning
+				case m.profileGuardErr != nil || m.profileGuardResult.HasChanges():
+					pgStatus = stepHeld
+				default:
+					pgStatus = stepDone
+				}
+			case flowRank(m) > 9 || m.state == StateFailed || m.state == StateCanceled:
+				pgStatus = stepDone
+			}
+			out = append(out, progressStep{label: "perfiles", status: pgStatus})
+		}
+		out = append(out, steps[stepQueue:]...)
+		return out
 	}
 	return steps
 }
@@ -147,7 +166,7 @@ func progressCurrent(m Model) (step int, status stepStatus, ok bool) {
 		return stepDelta, failedOn(m.deltaErr, stepRunning), true
 	case StatePackageReview:
 		return stepPackage, waiting(stepRunning), true
-	case StateCodeAnalyzer:
+	case StateCodeAnalyzer, StateProfileGuard:
 		return stepQueue, stepPending, true
 	case StateQueueReview:
 		return stepQueue, failedOn(m.queueErr, waiting(stepRunning)), true

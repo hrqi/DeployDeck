@@ -93,6 +93,8 @@ func (m Model) viewBody() string {
 		return m.viewPackageReview()
 	case StateCodeAnalyzer:
 		return m.viewCodeAnalyzer()
+	case StateProfileGuard:
+		return m.viewProfileGuard()
 	case StateQueueReview:
 		return m.viewQueueReview()
 	case StateValidationStart:
@@ -667,6 +669,33 @@ func (m Model) viewCodeAnalyzer() string {
 			}
 		}
 		b.WriteString("\n  Corrige las violaciones en la rama de promoción y pulsa r para volver a analizar.\n")
+	}
+	if m.notice != "" {
+		b.WriteString("\n  " + m.notice + "\n")
+	}
+	b.WriteString(m.footerLine())
+	return b.String()
+}
+
+func (m Model) viewProfileGuard() string {
+	var b strings.Builder
+	b.WriteString(m.screenHeader("Permisos en Perfiles"))
+	b.WriteString("\n")
+	switch {
+	case m.profileGuardLoading:
+		b.WriteString("  " + spinnerView(m.spinnerFrame) + " Verificando permisos en perfiles (*.profile-meta.xml)…\n")
+	case m.profileGuardErr != nil:
+		b.WriteString(fmt.Sprintf("  %s No se pudieron analizar los perfiles: %v\n", mark("!!"), m.profileGuardErr))
+		b.WriteString("\n  Pulsa Enter para continuar de todas formas, r para reintentar o Esc para volver.\n")
+	case !m.profileGuardResult.HasChanges():
+		b.WriteString(fmt.Sprintf("  %s Sin cambios de permisos en perfiles (%d perfil(es) revisados)\n", mark("OK"), m.profileGuardResult.ProfilesScanned))
+	default:
+		b.WriteString(fmt.Sprintf("  %s Advertencia: se detectaron cambios de permisos en perfiles (%d perfil(es) revisados)\n", mark("!!"), m.profileGuardResult.ProfilesScanned))
+		b.WriteString("\n  Cambios detectados:\n")
+		for _, ch := range m.profileGuardResult.Changes {
+			b.WriteString(fmt.Sprintf("    %s · %s · %s: %s (%s)\n", ch.File, ch.Category, ch.Name, ch.Kind, ch.Detail))
+		}
+		b.WriteString("\n  Pulsa Enter para continuar de todas formas, r para re-analizar o Esc para volver.\n")
 	}
 	if m.notice != "" {
 		b.WriteString("\n  " + m.notice + "\n")

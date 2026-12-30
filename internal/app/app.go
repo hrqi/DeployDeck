@@ -26,6 +26,7 @@ import (
 	"github.com/malavolta/DeployDeck/internal/git"
 	"github.com/malavolta/DeployDeck/internal/github"
 	"github.com/malavolta/DeployDeck/internal/prereq"
+	"github.com/malavolta/DeployDeck/internal/profileguard"
 	"github.com/malavolta/DeployDeck/internal/runs"
 	"github.com/malavolta/DeployDeck/internal/salesforce"
 )
@@ -200,6 +201,10 @@ const (
 	// QueueReview. Violations or execution errors block advancing until fixed.
 	// Appended last so no prior State is renumbered.
 	StateCodeAnalyzer
+	// StateProfileGuard warns when changed *.profile-meta.xml files alter
+	// objectPermissions, fieldPermissions, or classAccesses relative to
+	// origin/<target>. Warning-only: users may still press Enter to advance.
+	StateProfileGuard
 	// stateCount is the number of states. It MUST stay last: the parity test
 	// ranges over every state below it and fails when a state has no fixture.
 	stateCount
@@ -301,6 +306,10 @@ type Deps struct {
 	// PackageReview and QueueReview. main() wires analyzer.New(runner); nil
 	// disables the step.
 	Analyzer *analyzer.Service
+	// ProfileGuard checks changed *.profile-meta.xml files for permission
+	// differences relative to origin/<target> (warning-only). main() wires
+	// profileguard.New(); nil disables the step.
+	ProfileGuard *profileguard.Service
 	// Runs persists validation runs under .deploydeck/runs/ (HU-010/011).
 	// main() wires runs.NewWriter(dir); nil disables persistence.
 	Runs *runs.Writer
@@ -713,6 +722,11 @@ type Model struct {
 	analyzerLoading bool
 	analyzerResult  analyzer.DiffResult
 	analyzerErr     error
+
+	// Profile Permission Guard (warning-only target vs. source check)
+	profileGuardLoading bool
+	profileGuardResult  profileguard.CheckResult
+	profileGuardErr     error
 
 	// Prereq plugin auto-install confirmation (StatePrereqCheck)
 	pluginInstallConfirm bool

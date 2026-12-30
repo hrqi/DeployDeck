@@ -375,6 +375,8 @@ func (m Model) Waiting() bool {
 		return m.deltaErr != nil
 	case StateCodeAnalyzer:
 		return !m.analyzerLoading
+	case StateProfileGuard:
+		return !m.profileGuardLoading
 	case StateValidationStart:
 		return m.validateErr != nil
 	case StateQueueReview:
@@ -480,6 +482,9 @@ type Outcome struct {
 	// CodeAnalyzer is the structured differential Code Analyzer result when
 	// the run stops on StateCodeAnalyzer.
 	CodeAnalyzer *OutcomeCodeAnalyzer `json:"codeAnalyzer,omitempty"`
+	// ProfileGuard is the structured warning payload when the run stops on
+	// StateProfileGuard.
+	ProfileGuard *OutcomeProfileGuard `json:"profileGuard,omitempty"`
 	// Validation is the result of a standalone validation.
 	Validation *ValidationSummary `json:"validation,omitempty"`
 }
@@ -513,6 +518,23 @@ type OutcomeViolation struct {
 	Line     int    `json:"line"`
 	Column   int    `json:"column,omitempty"`
 	Message  string `json:"message"`
+}
+
+// OutcomeProfileGuard is the structured JSON payload emitted for
+// StateProfileGuard in headless/agent mode.
+type OutcomeProfileGuard struct {
+	ProfilesScanned int                            `json:"profilesScanned"`
+	Changes         []OutcomeProfilePermissionDiff `json:"changes,omitempty"`
+}
+
+// OutcomeProfilePermissionDiff reports one object/field/class permission change
+// in a Salesforce profile XML file.
+type OutcomeProfilePermissionDiff struct {
+	File     string `json:"file"`
+	Category string `json:"category"`
+	Name     string `json:"name"`
+	Kind     string `json:"kind"`
+	Detail   string `json:"detail"`
 }
 
 // OutcomeCommit is one commit of the plan.
@@ -604,6 +626,15 @@ func (m Model) Outcome() Outcome {
 		}
 		o.CodeAnalyzer = ca
 	}
+	if m.state == StateProfileGuard && !m.profileGuardLoading {
+		pg := &OutcomeProfileGuard{ProfilesScanned: m.profileGuardResult.ProfilesScanned}
+		for _, ch := range m.profileGuardResult.Changes {
+			pg.Changes = append(pg.Changes, OutcomeProfilePermissionDiff{
+				File: ch.File, Category: ch.Category, Name: ch.Name, Kind: ch.Kind, Detail: ch.Detail,
+			})
+		}
+		o.ProfileGuard = pg
+	}
 	if m.standaloneMode != "" {
 		return m.standaloneOutcome(o)
 	}
@@ -655,6 +686,8 @@ func (m Model) outcomeError() string {
 		err = m.deltaErr
 	case StateCodeAnalyzer:
 		err = m.analyzerErr
+	case StateProfileGuard:
+		err = m.profileGuardErr
 	case StateQueueReview:
 		err = m.queueErr
 	case StateValidationStart:
@@ -753,6 +786,9 @@ func (m Model) allowedActions() []string {
 			return []string{ActionContinue}
 		}
 		return nil
+	case StateProfileGuard:
+		// Warning-only: always allow continuing.
+		return []string{ActionContinue}
 	case StatePackageReview:
 		switch {
 		case m.standaloneMode == "delta":
@@ -811,6 +847,7 @@ var screenNames = map[State]string{
 	StateDeltaGeneration:    "delta_generation",
 	StatePackageReview:      "package_review",
 	StateCodeAnalyzer:       "code_analyzer",
+	StateProfileGuard:       "profile_guard",
 	StateQueueReview:        "queue_review",
 	StateValidationStart:    "validation_start",
 	StateValidationPolling:  "validation_polling",

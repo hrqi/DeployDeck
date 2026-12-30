@@ -182,6 +182,13 @@ func renderOutcome(w io.Writer, out app.Outcome) {
 		}
 		list("Violations", bulleted(items))
 	}
+	if pg := out.ProfileGuard; pg != nil && len(pg.Changes) > 0 {
+		items := make([]string, 0, len(pg.Changes))
+		for _, ch := range pg.Changes {
+			items = append(items, fmt.Sprintf("%s · %s · %s: %s (%s)", ch.File, ch.Category, ch.Name, ch.Kind, ch.Detail))
+		}
+		list("Profile Guard", bulleted(items))
+	}
 	line("Run", out.RunID)
 	line("Job", out.JobID)
 	line("PR", out.PRURL)

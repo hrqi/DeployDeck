@@ -11,6 +11,7 @@ import (
 
 	"github.com/malavolta/DeployDeck/internal/analyzer"
 	"github.com/malavolta/DeployDeck/internal/git"
+	"github.com/malavolta/DeployDeck/internal/profileguard"
 	"github.com/malavolta/DeployDeck/internal/runs"
 	"github.com/malavolta/DeployDeck/internal/salesforce"
 )
@@ -131,6 +132,7 @@ var holdLabels = map[string]string{
 	holdPointOf(StateDeltaGeneration):  "generación del delta",
 	holdPointOf(StatePackageReview):    "revisión del package",
 	holdPointOf(StateCodeAnalyzer):     "code analyzer",
+	holdPointOf(StateProfileGuard):     "permisos de perfiles",
 	holdPointOf(StateQueueReview):      "cola de deploys",
 	holdPointOf(StateValidationStart):  "inicio de la validación",
 	holdPointOf(StateSucceeded):        "validación exitosa",
@@ -211,6 +213,8 @@ func (m Model) holdAt() (point string, rest bool) {
 		return held, m.deltaErr != nil
 	case StateCodeAnalyzer:
 		return held, !m.analyzerLoading
+	case StateProfileGuard:
+		return held, !m.profileGuardLoading
 	case StateQueueReview:
 		return held, !m.queueLoading
 	case StateValidationStart:
@@ -525,6 +529,7 @@ func (m Model) restoreRun(rec runs.Record) Model {
 	m.aborted, m.emptyConfirmed = false, false
 	m.deltaErr, m.queueErr, m.validateErr = nil, nil, nil
 	m.analyzerLoading, m.analyzerErr, m.analyzerResult = false, nil, analyzer.DiffResult{}
+	m.profileGuardLoading, m.profileGuardErr, m.profileGuardResult = false, nil, profileguard.CheckResult{}
 	m.queue, m.queueLoading = nil, false
 	m.pushErr, m.prErr, m.prURL, m.prExisting = nil, nil, "", false
 	m.aiTitle, m.aiDescription, m.aiAccepted, m.aiPending, m.aiErr = "", "", false, false, nil
@@ -745,7 +750,7 @@ func (m Model) rebuildHold(rec runs.Record, report *reportDoneMsg) (tea.Model, t
 		return m, m.preparePRCmd()
 	}
 	// Held past the package review: its confirmation is on the way.
-	m.resume.toQueue = rec.HoldPoint == holdPointOf(StateCodeAnalyzer) || rec.HoldPoint == holdPointOf(StateQueueReview) || rec.HoldPoint == holdPointOf(StateValidationStart)
+	m.resume.toQueue = rec.HoldPoint == holdPointOf(StateCodeAnalyzer) || rec.HoldPoint == holdPointOf(StateProfileGuard) || rec.HoldPoint == holdPointOf(StateQueueReview) || rec.HoldPoint == holdPointOf(StateValidationStart)
 	return m.advanceVerification()
 }
 
@@ -772,7 +777,7 @@ func (m Model) continueResume(msg tea.Msg, cmd tea.Cmd) (Model, tea.Cmd) {
 	// when the run went past it. Only a package that is empty now, with no
 	// override, stays here.
 	m, next := m.confirmPackageReview()
-	if m.state != StateQueueReview && m.state != StateCodeAnalyzer {
+	if m.state != StateQueueReview && m.state != StateCodeAnalyzer && m.state != StateProfileGuard {
 		return m, cmd
 	}
 	// Until the queue answers: without permission to read it the flow would

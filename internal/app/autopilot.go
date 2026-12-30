@@ -21,6 +21,8 @@ const (
 	holdDestructive            = "el package incluye cambios destructivos"
 	holdCodeAnalyzerViolations = "Code Analyzer detectó nuevas violaciones"
 	holdCodeAnalyzerFailed     = "Code Analyzer falló"
+	holdProfileGuardChanges    = "se detectaron cambios de permisos en perfiles"
+	holdProfileGuardFailed     = "no se pudieron analizar los perfiles"
 	holdQueueFailed            = "no se pudo consultar la cola de deploys"
 	holdNotSucceeded           = "la validación no terminó en Succeeded"
 	holdNotValidated           = "esta corrida no tiene una validación exitosa"
@@ -107,6 +109,20 @@ var checkpoints = []checkpoint{
 			return ""
 		},
 		advance: Model.advanceCodeAnalyzer,
+	},
+	{
+		name: config.CheckpointProfileGuard,
+		at:   func(m Model) bool { return m.state == StateProfileGuard && !m.profileGuardLoading },
+		hold: func(m Model) string {
+			switch {
+			case m.profileGuardErr != nil:
+				return holdProfileGuardFailed
+			case m.profileGuardResult.HasChanges():
+				return holdProfileGuardChanges
+			}
+			return ""
+		},
+		advance: Model.advanceProfileGuard,
 	},
 	{
 		name: config.CheckpointQueue,
@@ -226,16 +242,18 @@ func flowRank(m Model) int {
 		return 7
 	case StateCodeAnalyzer:
 		return 8
-	case StateQueueReview:
+	case StateProfileGuard:
 		return 9
-	case StateValidationStart:
+	case StateQueueReview:
 		return 10
-	case StateValidationPolling:
+	case StateValidationStart:
 		return 11
-	case StateSucceeded:
+	case StateValidationPolling:
 		return 12
+	case StateSucceeded:
+		return 13
 	case StatePushPreparation:
-		return 13 + int(m.pushPhase)
+		return 14 + int(m.pushPhase)
 	}
 	return 0
 }

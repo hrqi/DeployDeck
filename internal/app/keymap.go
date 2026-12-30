@@ -224,6 +224,15 @@ func (m Model) screenBindings() []key.Binding {
 			bs = append([]key.Binding{bEnter("continuar")}, bs...)
 		}
 		return append(bs, bEsc("volver"), bQuit())
+	case StateProfileGuard:
+		if m.profileGuardLoading {
+			return []key.Binding{on(keys.Interrupt, "ctrl+c", "interrumpe")}
+		}
+		contLabel := "continuar"
+		if m.profileGuardErr != nil || m.profileGuardResult.HasChanges() {
+			contLabel = "continuar de todas formas"
+		}
+		return []key.Binding{bEnter(contLabel), on(keys.Retry, "r", "reintentar"), bEsc("volver"), bQuit()}
 	case StateQueueReview:
 		retry := "refrescar"
 		if m.queueErr != nil {
