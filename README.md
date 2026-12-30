@@ -16,7 +16,7 @@ Each step is its own screen. After you confirm the plan, DeployDeck goes
 through the screens up to the PR on its own and stops only where something
 needs you (see [Automatic promotion](#automatic-promotion)):
 
-1. **Doctor** — checks `git`, `sf`, `sfdx-git-delta`, `gh`.
+1. **Doctor** — checks `git`, `sf`, `sfdx-git-delta`, `code-analyzer`, `gh`.
 2. **Select** — suggests the ticket from your branch, discovers the commits in
    range, you pick which ones and the target environment.
 3. **Branch** — creates `deploy/<ticket>-to-<target>`, or reuses an existing one
@@ -39,6 +39,7 @@ needs you (see [Automatic promotion](#automatic-promotion)):
 | **git** ≥ 2 | cherry-picks | `brew install git` | `apt install git` / `dnf install git` |
 | **Salesforce CLI (`sf`)** ≥ 2 | validate / deploy | `brew install sf` | `npm i -g @salesforce/cli` |
 | **sfdx-git-delta** ≥ 5 | delta package | `sf plugins install sfdx-git-delta` | same |
+| **Salesforce Code Analyzer (`code-analyzer`)** | differential static analysis (required unless `codeAnalyzer.enabled: false`) | `sf plugins install code-analyzer` | same |
 | **GitHub CLI (`gh`)** | PRs, reviews | `brew install gh` | [cli.github.com](https://cli.github.com/manual/installation) |
 
 Then authenticate what you use — `sf org login web --alias <ALIAS>` per org,
