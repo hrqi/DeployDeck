@@ -23,11 +23,12 @@ needs you (see [Automatic promotion](#automatic-promotion)):
    and appends only the new commits.
 4. **Cherry-pick** — interactive conflict resolution, then post-pick verification.
 5. **Delta** — builds the package with `sfdx-git-delta`.
-6. **PR** — pushes and opens the PR (optional AI title/description + a verifiable
-   signature).
+6. **Code Analyzer** — runs `sf code-analyzer run` differentially (target vs. `HEAD`) and blocks advancing if new violations appear.
 7. **Validate** — CheckOnly against the org, with real failure detail: component
    `file:line`, test stack traces, per-class coverage below the gate.
-8. **Deploy** — promotes the validated job, optionally behind a per-environment
+8. **PR** — pushes and opens the PR (optional AI title/description + a verifiable
+   signature).
+9. **Deploy** — promotes the validated job, optionally behind a per-environment
    approval gate.
 
 ## Requirements
@@ -132,6 +133,17 @@ delta:
   sourceDirs:
     - force-app
   outputDir: .deploydeck/manifest/delta
+
+# Differential Salesforce Code Analyzer (`sf code-analyzer run`). Optional:
+# omit the block and it runs ENABLED by default (blocks doctor/startup if the
+# `code-analyzer` sf plugin or configFile is missing, and blocks advancing on
+# any violation increase vs. origin/<target>). Set enabled: false to opt out.
+codeAnalyzer:
+  enabled: true
+  configFile: code-analyzer.yml   # relative to projectDir
+  # ruleSelector: Recommended     # optional, e.g. Recommended or eslint
+  # maxSeverity: 3                # optional, 1 (Critical) .. 5 (Info)
+  failOnIncrease: true
 
 # --- optional below ---
 
@@ -259,6 +271,8 @@ when something needs a person:
 | Package | the package is empty | `el package está vacío` |
 | Package | it has sensitive metadata types | `el package incluye tipos sensibles` |
 | Package | it has destructive changes | `el package incluye cambios destructivos` |
+| Code Analyzer | new violations appeared (`origin > target`) | `Code Analyzer detectó nuevas violaciones` |
+| Code Analyzer | `sf code-analyzer run` failed | `Code Analyzer falló` |
 | Deploy queue | the queue query failed | `no se pudo consultar la cola de deploys` |
 | Validation result | the validation did not end in `Succeeded` (e.g. `SucceededPartial`) | `la validación no terminó en Succeeded` |
 | Push | the push failed | `el push falló` |
