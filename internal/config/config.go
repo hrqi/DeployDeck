@@ -159,6 +159,11 @@ type Config struct {
 	// and ConfigFile to DefaultCodeAnalyzerConfigFile.
 	CodeAnalyzer CodeAnalyzerConfig `yaml:"codeAnalyzer"`
 
+	// ProfileGuard configures warning-only detection of permission changes in
+	// Salesforce profile files (*.profile-meta.xml) between origin/<target>
+	// and HEAD. Optional; Load defaults Enabled to true.
+	ProfileGuard ProfileGuardConfig `yaml:"profileGuard"`
+
 	// PollIntervalSeconds/PollTimeoutSeconds control HU-011's Salesforce
 	// deploy-report polling loop: how often (seconds) to poll, and the
 	// hard timeout (seconds) after which a still-in-progress validation is

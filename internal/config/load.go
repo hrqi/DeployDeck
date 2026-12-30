@@ -72,4 +72,7 @@ func applyDefaults(cfg *Config) {
 	if cfg.CodeAnalyzer.ConfigFile == "" {
 		cfg.CodeAnalyzer.ConfigFile = DefaultCodeAnalyzerConfigFile
 	}
+	if cfg.ProfileGuard.Enabled == nil {
+		cfg.ProfileGuard.Enabled = boolPtr(true)
+	}
 }
