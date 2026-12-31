@@ -598,14 +598,22 @@ func (m Model) keyMainMenu(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			// when m.repoState is still zero (not yet populated by
 			// onResumeDetect, design's D1 decision) — InProgress==false
 			// falls through unchanged.
+			mode := entry.mode
+			if mode == "" {
+				mode = "delta"
+			}
 			if m.repoState.InProgress {
-				m.notice = "resuelve el cherry-pick en curso antes de iniciar un delta independiente"
+				if mode == "review" {
+					m.notice = "resuelve el cherry-pick en curso antes de iniciar una revisión independiente"
+				} else {
+					m.notice = "resuelve el cherry-pick en curso antes de iniciar un delta independiente"
+				}
 				return m, nil
 			}
-			// Group 3: the delta base-branch picker needs a live branch list
+			// Group 3: the base-branch picker needs a live branch list
 			// to navigate, so dispatch fires standaloneBranchesCmd
 			// immediately (mirrors StateBranchCleanup's load-on-entry).
-			m.standaloneMode = "delta"
+			m.standaloneMode = mode
 			m.state = entry.target
 			return m, m.standaloneBranchesCmd()
 		case StatePackageSelect:
@@ -721,6 +729,27 @@ func (m Model) confirmDeltaSourceSelect() (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	base := strings.TrimPrefix(m.branchList[m.branchCursor].Name, "origin/")
+	if m.standaloneMode == "review" {
+		m.plan = git.DeploymentPlan{
+			Ticket:       "review-" + sanitizeBranch(base),
+			TargetBranch: base,
+		}
+		m.notice = ""
+		if m.codeAnalyzerEnabled() {
+			m.analyzerScroll = 0
+			m.analyzerErr = nil
+			m.analyzerResult = analyzer.DiffResult{}
+			m.analyzerLoading = true
+			m.state = StateCodeAnalyzer
+			m, spin := m.startSpinner()
+			return m, tea.Batch(m.codeAnalyzerCmd(), spin)
+		}
+		if m.profileGuardEnabled() {
+			return m.enterProfileGuard()
+		}
+		m.notice = "Code Analyzer y Profile Guard están desactivados en deploydeck.yaml"
+		return m, nil
+	}
 	// Build a FRESH minimal plan (adversarial-review Finding 1): no prior
 	// full-flow SelectedCommits / PackageXMLPath / DestructiveChangesPath /
 	// PromotionBranch may bleed into this standalone delta run. Replacing the
@@ -1374,6 +1403,10 @@ func (m Model) keyProfileGuard(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	}
 	switch {
 	case key.Matches(msg, keys.Enter):
+		if m.standaloneMode == "review" {
+			m.notice = "modo revisión: fin del análisis; pulsa Esc para volver o q para salir"
+			return m, nil
+		}
 		return m.advanceProfileGuard()
 	case key.Matches(msg, keys.Retry):
 		return m.enterProfileGuard()
@@ -1381,6 +1414,8 @@ func (m Model) keyProfileGuard(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.notice = ""
 		if m.codeAnalyzerEnabled() {
 			m.state = StateCodeAnalyzer
+		} else if m.standaloneMode == "review" {
+			m.state = StateDeltaSourceSelect
 		} else {
 			m.state = StatePackageReview
 		}
@@ -1403,6 +1438,13 @@ func (m Model) keyCodeAnalyzer(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	}
 	switch {
 	case key.Matches(msg, keys.Enter):
+		if m.standaloneMode == "review" {
+			if m.profileGuardEnabled() {
+				return m.enterProfileGuard()
+			}
+			m.notice = "modo revisión: fin del análisis; pulsa Esc para volver o q para salir"
+			return m, nil
+		}
 		if m.analyzerErr == nil && m.analyzerResult.Passed {
 			return m.advanceCodeAnalyzer()
 		}
@@ -1416,7 +1458,11 @@ func (m Model) keyCodeAnalyzer(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, tea.Batch(m.codeAnalyzerCmd(), spin)
 	case key.Matches(msg, keys.Esc):
 		m.notice = ""
-		m.state = StatePackageReview
+		if m.standaloneMode == "review" {
+			m.state = StateDeltaSourceSelect
+		} else {
+			m.state = StatePackageReview
+		}
 		return m, nil
 	case key.Matches(msg, keys.Quit):
 		return m, m.quitCmd()

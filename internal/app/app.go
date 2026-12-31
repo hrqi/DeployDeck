@@ -748,6 +748,7 @@ type menuEntry struct {
 	label       string
 	description string
 	target      State
+	mode        string
 	implemented bool
 }
 
@@ -769,12 +770,21 @@ var menuEntries = []menuEntry{
 		label:       "Generar delta package",
 		description: "Genera un package.xml de delta contra una rama base, sin validar",
 		target:      StateDeltaSourceSelect,
+		mode:        "delta",
 		implemented: true,
 	},
 	{
 		label:       "Validar package contra sandbox",
 		description: "Valida un package.xml existente contra una sandbox configurada",
 		target:      StatePackageSelect,
+		mode:        "validate",
+		implemented: true,
+	},
+	{
+		label:       "Revisar rama (Code Analyzer + Perfiles)",
+		description: "Analiza HEAD contra una rama base (Code Analyzer y permisos en perfiles)",
+		target:      StateDeltaSourceSelect,
+		mode:        "review",
 		implemented: true,
 	},
 	{

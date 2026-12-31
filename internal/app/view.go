@@ -264,8 +264,13 @@ func (m Model) viewMainMenu() string {
 // cursor marker, over a back/quit footer.
 func (m Model) viewDeltaSourceSelect() string {
 	var b strings.Builder
-	b.WriteString(m.screenHeader("Generar Delta Package"))
-	b.WriteString("\n  Ref actual: HEAD\n\n  Rama base\n\n")
+	if m.standaloneMode == "review" {
+		b.WriteString(m.screenHeader("Revisar Rama"))
+		b.WriteString("\n  Ref actual: HEAD\n\n  Selecciona la rama base contra la que analizar HEAD:\n\n")
+	} else {
+		b.WriteString(m.screenHeader("Generar Delta Package"))
+		b.WriteString("\n  Ref actual: HEAD\n\n  Rama base\n\n")
+	}
 	if len(m.branchList) == 0 {
 		b.WriteString("  Cargando ramas...\n")
 	}
